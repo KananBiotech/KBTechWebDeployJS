@@ -1,7 +1,7 @@
 /* Shared visual effects and keyframes for KBTech */
 
 html {
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body,
@@ -24,7 +24,7 @@ body,
     width: min(100%, calc(100vw - 2.5rem));
   }
 
-  .app-header {
+  .app-header-inner {
     padding-top: max(0.5rem, env(safe-area-inset-top));
   }
 
@@ -64,7 +64,7 @@ body,
 }
 
 @media (max-width: 359px) {
-  .app-header {
+  .app-header-inner {
     padding-inline: 0.5rem;
   }
 
@@ -286,4 +286,34 @@ body,
 }
 .no-scrollbar {
   scrollbar-width: none;
+}
+
+@keyframes voice-bar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.voice-bar {
+  transform-origin: center;
+  animation: voice-bar 0.9s ease-in-out infinite;
+}
+
+@keyframes voice-ring {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+.voice-ring {
+  animation: voice-ring 1.8s ease-out infinite;
 }

@@ -1,31 +1,43 @@
 import Reveal from "../Reveal.jsx";
-
-const PILLARS = [
-  { number: "01", title: "Research-led aquafarming", body: "We bring together practical farm observations, aquaculture research and responsible methods to support healthier stock, stronger operations and sustainable growth." },
-  { number: "02", title: "Fish-health support", body: "Our digital workspace helps registered users explore fish-health, disease and farm-management questions with AI-supported guidance." },
-  { number: "03", title: "Technology with purpose", body: "Web development, reliable server management and AI/ML help turn aquaculture knowledge into accessible digital services." },
-];
+import { useLanguage } from "../../context/LanguageContext.jsx";
 
 export default function CompanyProfile() {
+  const { t } = useLanguage();
+  const pillars = [
+    { number: "01", title: t("profile.p1Title"), body: t("profile.p1Body") },
+    { number: "02", title: t("profile.p2Title"), body: t("profile.p2Body") },
+    { number: "03", title: t("profile.p3Title"), body: t("profile.p3Body") },
+  ];
+
   return (
     <section className="bg-paper py-16 text-ink sm:py-24 md:py-32">
       <div className="mx-auto max-w-7xl px-5 md:px-8">
-        <div className="grid gap-10 lg:grid-cols-12 lg:gap-14">
-          <Reveal className="lg:col-span-5">
-            <p className="font-mono text-xs tracking-[0.2em] text-emerald uppercase">KBTech profile / Since 2021</p>
-            <h2 className="mt-5 text-[clamp(2.25rem,5vw,4rem)] leading-[0.95] font-bold tracking-[-0.045em] text-balance">Aquafarming knowledge, <span className="text-emerald">made more accessible.</span></h2>
+        <div className="grid items-stretch gap-10 lg:grid-cols-12 lg:gap-12">
+          <Reveal className="flex flex-col justify-center lg:col-span-5">
+            <p className="text-xs font-semibold text-emerald">{t("profile.eyebrow")}</p>
+            <h2 className="mt-5 text-[clamp(2.2rem,4.5vw,3.6rem)] leading-[1.08] font-bold tracking-tight text-balance">
+              {t("profile.title1")} <span className="text-emerald">{t("profile.title2")}</span>
+            </h2>
             <div className="mt-6 max-w-xl space-y-4 leading-relaxed text-ink/65">
-              <p>KBTech PVT. LTD. was established in 2021 by Arindam Mondal. The company is guided by directors Arindam Mondal and Suchandra Mondal, with a focus on supporting fish farmers and the wider aquaculture community.</p>
-              <p>Our work spans aquafarming support, fish-health research and guidance, digital services, and medicine-manufacturing initiatives for the aquaculture sector.</p>
+              <p>{t("profile.body1")}</p>
+              <p>{t("profile.body2")}</p>
             </div>
           </Reveal>
-          <div className="grid gap-px overflow-hidden rounded-[26px] border border-ink/10 bg-ink/10 lg:col-span-7 md:grid-cols-3">
-            {PILLARS.map((pillar, index) => <Reveal key={pillar.number} delay={index * 100} className="bg-cream p-7 sm:p-8"><span className="font-mono text-sm text-emerald">{pillar.number}</span><h3 className="mt-10 text-xl font-bold tracking-tight">{pillar.title}</h3><p className="mt-3 text-sm leading-relaxed text-ink/60">{pillar.body}</p></Reveal>)}
+          <div className="grid h-full gap-px overflow-hidden rounded-[26px] border border-ink/10 bg-ink/10 md:grid-cols-3 lg:col-span-7">
+            {pillars.map((pillar, index) => (
+              <Reveal key={pillar.number} delay={index * 100} className="flex h-full flex-col justify-between bg-cream p-6 sm:p-7">
+                <span className="text-sm font-semibold text-emerald">{pillar.number}</span>
+                <div className="mt-8">
+                  <h3 className="text-lg leading-snug font-bold tracking-tight text-ink">{pillar.title}</h3>
+                  <p className="mt-3 text-sm leading-relaxed text-ink/65">{pillar.body}</p>
+                </div>
+              </Reveal>
+            ))}
           </div>
         </div>
         <Reveal delay={120} className="mt-8 rounded-[26px] bg-ink p-7 text-cream sm:p-9">
-          <p className="font-mono text-[11px] tracking-[0.2em] text-mint uppercase">The team behind the platform</p>
-          <p className="mt-4 max-w-4xl text-lg leading-relaxed text-cream/70">Arpan Patra, Kaushik Das, Lokenath Banarjee and Sayan contribute across web development and AI/ML, while dependable server management keeps KBTech&apos;s digital services ready for the community.</p>
+          <p className="text-xs font-semibold text-mint">{t("profile.teamEyebrow")}</p>
+          <p className="mt-4 max-w-4xl text-lg leading-relaxed text-cream/70">{t("profile.teamBody")}</p>
         </Reveal>
       </div>
     </section>

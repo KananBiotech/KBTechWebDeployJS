@@ -3,12 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { ArrowUpRight, Check, X } from "lucide-react";
 import { useUI } from "../context/UIContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-
-const POINTS = ["Explore fish and aquafarm knowledge", "Connect with KBTech", "Discover practical aquascience support"];
+import { useLanguage } from "../context/LanguageContext.jsx";
+import { PAGE_TEXT } from "../i18n/pagesTranslations.js";
 
 export default function WorkspaceModal() {
   const { workspaceOpen, closeWorkspace } = useUI();
   const { user } = useAuth();
+  const { language } = useLanguage();
+  const txt = (PAGE_TEXT[language] || PAGE_TEXT.en).modal;
   const navigate = useNavigate();
   const dialogRef = useRef(null);
 
@@ -46,19 +48,17 @@ export default function WorkspaceModal() {
           >
             <X className="size-4" />
           </button>
-          <p className="relative font-mono text-[11px] tracking-[0.22em] text-ink/50 uppercase">A quick look</p>
+          <p className="relative text-[11px] font-semibold text-ink/50">{txt.eyebrow}</p>
           <h2
             id="workspace-title"
-            className="relative mt-5 text-4xl leading-[1] font-bold tracking-[-0.04em] sm:text-6xl"
+            className="relative mt-5 text-4xl leading-[1] font-bold tracking-tight sm:text-6xl"
           >
-            One workspace.
-            <span className="block text-emerald">Less friction.</span>
+            {txt.title1}
+            <span className="block text-emerald">{txt.title2}</span>
           </h2>
-          <p className="relative mt-6 max-w-md text-pretty text-ink/60">
-            Bring in your material, ask a question and keep the source beside the answer.
-          </p>
+          <p className="relative mt-6 max-w-md text-pretty text-ink/60">{txt.body}</p>
           <ul className="relative mt-7 space-y-3">
-            {POINTS.map((p) => (
+            {txt.points.map((p) => (
               <li key={p} className="flex items-center gap-3 text-sm text-ink/75">
                 <Check className="size-4 text-emerald" aria-hidden="true" />
                 {p}
@@ -69,10 +69,10 @@ export default function WorkspaceModal() {
             {user ? (
               <button
                 type="button"
-                onClick={() => go("/workspace")}
+                onClick={() => go("/dashboard")}
                 className="group inline-flex h-13 items-center gap-3 rounded-xl bg-ink px-6 py-4 font-semibold text-cream transition-colors hover:bg-emerald"
               >
-                Open my workspace
+                {txt.openWorkspace}
                 <ArrowUpRight className="size-4 transition-transform group-hover:rotate-45" aria-hidden="true" />
               </button>
             ) : (
@@ -82,7 +82,7 @@ export default function WorkspaceModal() {
                   onClick={() => go("/login")}
                   className="group inline-flex items-center gap-3 rounded-xl bg-ink px-6 py-4 font-semibold text-cream transition-colors hover:bg-emerald"
                 >
-                  Explore KBTech
+                  {txt.explore}
                   <ArrowUpRight className="size-4 transition-transform group-hover:rotate-45" aria-hidden="true" />
                 </button>
                 <button
@@ -90,7 +90,7 @@ export default function WorkspaceModal() {
                   onClick={() => go("/register")}
                   className="rounded-xl px-5 py-4 font-semibold text-ink/70 transition-colors hover:bg-ink/5 hover:text-ink"
                 >
-                  Create an account
+                  {txt.createAccount}
                 </button>
               </>
             )}

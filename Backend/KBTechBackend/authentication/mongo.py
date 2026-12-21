@@ -19,6 +19,12 @@ def get_database():
     database.seasonal_disease_advice.create_index([('date', ASCENDING), ('season', ASCENDING)], unique=True)
     database.email_otps.create_index([('expires_at', ASCENDING)], expireAfterSeconds=0)
     database.password_resets.create_index([('expires_at', ASCENDING)], expireAfterSeconds=0)
+    database.farmer_activities.create_index([('user_id', ASCENDING), ('date', DESCENDING), ('created_at', DESCENDING)])
+    database.voice_qa_memory.create_index(
+        [('user_id', ASCENDING), ('question_key', ASCENDING), ('date', ASCENDING), ('language', ASCENDING)],
+        unique=True,
+    )
+    database.voice_qa_memory.create_index([('question_key', ASCENDING), ('language', ASCENDING), ('date', DESCENDING)])
     return database
 
 

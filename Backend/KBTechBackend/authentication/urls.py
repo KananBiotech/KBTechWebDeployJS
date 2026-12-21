@@ -7,6 +7,8 @@ from .views import (
     register,
     reset_password,
     save_session,
+    user_language,
+    user_location,
     verify,
     verify_reset_otp,
     verify_signup_otp,
@@ -26,5 +28,7 @@ urlpatterns = [
     path('logout/', logout, name='logout'),
     path('verify/', verify, name='verify'),
     path('me/', me, name='me'),
+    path('location/', user_location, name='user_location'),
+    path('language/', user_language, name='user_language'),
     path('save_session/', save_session, name='save_session'),
 ]

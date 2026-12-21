@@ -6,7 +6,7 @@ import Loader from "./Loader.jsx";
 import ChatBot from "./ChatBot.jsx";
 import WorkspaceModal from "./WorkspaceModal.jsx";
 
-const AUTH_ROUTES = ["/login", "/register", "/forgot-password"];
+const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/setup-location"];
 const DASHBOARD_ROUTES = ["/dashboard", "/workspace"];
 
 export default function Layout() {

@@ -2,11 +2,13 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight, Mail } from "lucide-react";
 import Logo from "./Logo.jsx";
 import { useUI } from "../context/UIContext.jsx";
+import { useLanguage } from "../context/LanguageContext.jsx";
 
 const EMAIL = "info@kananbiotech.com";
 
 export default function Footer() {
   const { openWorkspace, openChat } = useUI();
+  const { t } = useLanguage();
   const year = new Date().getFullYear();
 
   return (
@@ -17,7 +19,7 @@ export default function Footer() {
           <div className="md:col-span-5">
             <Logo />
             <p className="mt-6 max-w-sm text-pretty leading-relaxed text-cream/60">
-              Established in 2021, KBTech PVT. LTD. supports fish farmers and aquatic ecosystems through aquafarming research, fish-health guidance, digital services and responsible innovation.
+              {t("footer.tagline")}
             </p>
             <a
               href={`mailto:${EMAIL}`}
@@ -32,51 +34,51 @@ export default function Footer() {
 
           <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7">
             <div>
-              <h3 className="font-mono text-[11px] tracking-[0.2em] text-cream/40 uppercase">Product</h3>
+              <h3 className="font-mono text-[11px] tracking-[0.2em] text-cream/40 uppercase">{t("footer.product")}</h3>
               <ul className="mt-4 space-y-3 text-sm">
                 <li>
                   <button type="button" onClick={openWorkspace} className="text-cream/75 hover:text-mint">
-                    Workspace
+                    {t("nav.workspace")}
                   </button>
                 </li>
                 <li>
                   <button type="button" onClick={() => openChat()} className="text-cream/75 hover:text-mint">
-                    Ask the assistant
+                    {t("footer.askAssistant")}
                   </button>
                 </li>
                 <li>
                   <Link to="/faqs" className="text-cream/75 hover:text-mint">
-                    FAQs
+                    {t("nav.faqs")}
                   </Link>
                 </li>
               </ul>
             </div>
             <div>
-              <h3 className="font-mono text-[11px] tracking-[0.2em] text-cream/40 uppercase">Company</h3>
+              <h3 className="font-mono text-[11px] tracking-[0.2em] text-cream/40 uppercase">{t("footer.company")}</h3>
               <ul className="mt-4 space-y-3 text-sm">
                 <li>
                   <Link to="/about" className="text-cream/75 hover:text-mint">
-                    About us
+                    {t("nav.aboutUs")}
                   </Link>
                 </li>
                 <li>
                   <Link to="/contact" className="text-cream/75 hover:text-mint">
-                    Contact us
+                    {t("nav.contactUs")}
                   </Link>
                 </li>
               </ul>
             </div>
             <div>
-              <h3 className="font-mono text-[11px] tracking-[0.2em] text-cream/40 uppercase">Account</h3>
+              <h3 className="font-mono text-[11px] tracking-[0.2em] text-cream/40 uppercase">{t("footer.account")}</h3>
               <ul className="mt-4 space-y-3 text-sm">
                 <li>
                   <Link to="/login" className="text-cream/75 hover:text-mint">
-                    Sign in
+                    {t("nav.signIn")}
                   </Link>
                 </li>
                 <li>
                   <Link to="/register" className="text-cream/75 hover:text-mint">
-                    Create account
+                    {t("footer.createAccount")}
                   </Link>
                 </li>
               </ul>
@@ -98,7 +100,7 @@ export default function Footer() {
         </Link>
 
         <div className="mt-10 flex flex-col justify-between gap-3 font-mono text-[11px] tracking-wider text-cream/40 uppercase sm:flex-row">
-          <p>© {year} KBTech PVT. LTD. · Aquascience for a better tomorrow</p>
+          <p>© {year} {t("footer.rights")}</p>
           <p>Fish · Farms · Innovation</p>
         </div>
       </div>

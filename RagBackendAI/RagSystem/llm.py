@@ -1,83 +1,72 @@
-# llm.py — Groq API Client
+# llm.py — Gemini API Client with 4-key failover
 # ─────────────────────────────────────────────────────────────
-from groq import Groq
-# Use relative imports to avoid conflicts with global packages
-from .config import DEFAULT_MODEL, MAX_TOKENS, TEMPERATURE
-from .prompt_builder import SYSTEM_PROMPT, build_api_messages
+from .config import MAX_TOKENS, TEMPERATURE
+from .gemini_client import (
+    configured_gemini_key_entries,
+    generate_text,
+    get_generation_model,
+)
+from .prompt_builder import (
+    SYSTEM_PROMPT,
+    build_gemini_contents,
+    build_gemini_system_instruction,
+)
+
 
 def create_client(api_key: str):
-    if not api_key or not api_key.strip():
-        return None
-    try:
-        return Groq(api_key=api_key.strip())
-    except Exception:
-        return None
+    """Compatibility helper returning the stripped key if present."""
+    key = (api_key or "").strip()
+    return key or None
+
 
 def get_response(
     client,
     conversation,
     rag_results=None,
-    model=DEFAULT_MODEL,
+    model=None,
     system_prompt=SYSTEM_PROMPT,
+    server_url="",
 ):
-    """
-    Calls Groq API with RAG context.
-    """
+    """Calls Gemini API once with RAG context."""
     if not client:
-        return "", "No API client. Please provide a Groq API key."
-
-    try:
-        messages = build_api_messages(
-            conversation = conversation,
-            rag_results  = rag_results or [],
-            system_prompt = system_prompt,
-        )
-
-        response = client.chat.completions.create(
-            model       = model,
-            max_tokens  = MAX_TOKENS,
-            temperature = TEMPERATURE,
-            messages    = messages,
-        )
-        return response.choices[0].message.content.strip(), ""
-
-    except Exception as e:
-        return "", f"API Error: {str(e)}"
+        return "", "No Gemini API key provided."
+    return get_response_with_failover(
+        api_keys=[client],
+        conversation=conversation,
+        rag_results=rag_results,
+        model=model,
+        system_prompt=system_prompt,
+        server_url=server_url,
+    )
 
 
 def get_response_with_failover(
-    api_keys,
-    conversation,
+    api_keys=None,
+    conversation=None,
     rag_results=None,
-    model=DEFAULT_MODEL,
+    model=None,
     system_prompt=SYSTEM_PROMPT,
+    server_url="",
 ):
-    """Try configured Groq keys in order when a key is invalid or out of quota.
+    """Try up to 4 configured Gemini keys in order with automatic failover and admin alerts.
 
-    The keys themselves are never logged or returned to the caller.
+    Raw API keys are never logged or returned to the caller.
     """
-    keys = [key.strip() for key in api_keys if key and key.strip()]
-    if not keys:
-        return "", "No Groq API key is configured."
+    key_list = api_keys if api_keys is not None else configured_gemini_key_entries()
+    system_instruction = build_gemini_system_instruction(
+        system_prompt=system_prompt,
+        rag_results=rag_results or [],
+    )
+    contents = build_gemini_contents(conversation or [])
+    if not contents:
+        return "", "Conversation message is empty."
 
-    last_error = "Groq request failed."
-    for index, api_key in enumerate(keys, start=1):
-        client = create_client(api_key)
-        reply, error = get_response(
-            client, conversation, rag_results, model, system_prompt
-        )
-        if not error:
-            return reply, ""
-
-        last_error = error
-        error_text = error.lower()
-        # Authentication, expired/revoked keys and quota/rate-limit responses
-        # are safe to retry with the next configured key.
-        can_fail_over = any(marker in error_text for marker in (
-            '401', '403', '429', 'authentication', 'api key', 'invalid key',
-            'expired', 'revoked', 'quota', 'rate limit', 'rate_limit', 'credit',
-        ))
-        if not can_fail_over or index == len(keys):
-            break
-
-    return "", last_error
+    return generate_text(
+        system_prompt=system_instruction,
+        contents=contents,
+        api_keys=key_list,
+        model=model or get_generation_model(),
+        temperature=TEMPERATURE,
+        max_output_tokens=MAX_TOKENS,
+        server_url=server_url,
+    )

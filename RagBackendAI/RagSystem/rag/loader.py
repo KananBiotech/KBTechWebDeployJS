@@ -1,6 +1,8 @@
 # rag/loader.py — Dataset Loader
 # ─────────────────────────────────────────────────────────────
+import json
 import os
+from pathlib import Path
 from urllib.parse import urljoin
 
 import pdfplumber
@@ -8,6 +10,10 @@ import pandas as pd
 import requests
 
 from ..config import COMPANY_WEBSITE_URL, EXCEL_CACHE_FILE
+
+LOCAL_COMPANY_KNOWLEDGE_FILE = (
+    Path(__file__).resolve().parents[3] / "Frontend" / "public" / "company-knowledge.json"
+)
 
 def load_dataset(pdf_dir: str, web_links_file: str) -> list[dict]:
     """
@@ -49,8 +55,24 @@ def load_dataset(pdf_dir: str, web_links_file: str) -> list[dict]:
                 "source": os.path.relpath(links_path, pdf_dir)
             })
 
-    # 3. Load public company content from the KBTech website.
-    all_pages.extend(load_company_website(COMPANY_WEBSITE_URL))
+    # 3. Load public company content from the KBTech website (local file preferred
+    #    during monorepo builds so newly edited pages are always indexed).
+    company_pages = []
+    if LOCAL_COMPANY_KNOWLEDGE_FILE.exists():
+        try:
+            company_pages = load_company_knowledge_file(
+                LOCAL_COMPANY_KNOWLEDGE_FILE, COMPANY_WEBSITE_URL
+            )
+        except Exception as e:
+            print(f"[RAG Loader] Error loading local company knowledge: {e}")
+
+    if not company_pages and COMPANY_WEBSITE_URL:
+        try:
+            company_pages = load_company_website(COMPANY_WEBSITE_URL)
+        except Exception as e:
+            print(f"[RAG Loader] Error fetching remote company knowledge: {e}")
+
+    all_pages.extend(company_pages)
 
     # 4. Load New Data from Excel Cache (Dynamic Learning)
     if os.path.exists(EXCEL_CACHE_FILE):
@@ -71,6 +93,59 @@ def load_dataset(pdf_dir: str, web_links_file: str) -> list[dict]:
     return all_pages
 
 
+def _parse_company_payload(payload: dict, source_label: str, website_url: str = "") -> list[dict]:
+    pages = payload.get("pages") if isinstance(payload, dict) else None
+    if not isinstance(pages, list) or not pages:
+        raise ValueError(
+            f"Company knowledge at {source_label} must contain a non-empty pages list."
+        )
+
+    base_url = (website_url or "").strip()
+    documents = []
+    for item in pages:
+        if not isinstance(item, dict):
+            raise ValueError(f"Invalid company knowledge entry at {source_label}.")
+        title = item.get("title")
+        content = item.get("content")
+        page_path = item.get("path")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError(f"Company knowledge entry at {source_label} has no title.")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError(
+                f"Company knowledge entry '{title}' at {source_label} has no content."
+            )
+        if page_path is not None and (
+            not isinstance(page_path, str)
+            or not page_path.startswith("/")
+            or page_path.startswith("//")
+        ):
+            raise ValueError(
+                f"Company knowledge entry '{title}' at {source_label} "
+                "has an invalid page path."
+            )
+        if page_path and base_url:
+            page_source = urljoin(base_url.rstrip("/") + "/", page_path.lstrip("/"))
+        elif page_path:
+            page_source = page_path
+        else:
+            page_source = source_label
+        documents.append({
+            "page": title.strip(),
+            "text": _clean_text(content),
+            "source": page_source,
+        })
+    return documents
+
+
+def load_company_knowledge_file(file_path: Path | str, website_url: str = "") -> list[dict]:
+    """Load structured KBTech website pages directly from the local JSON feed."""
+    path = Path(file_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    documents = _parse_company_payload(payload, str(path), website_url)
+    print(f"[RAG Loader] Loaded {len(documents)} company pages from local file {path}")
+    return documents
+
+
 def load_company_website(website_url: str) -> list[dict]:
     """Fetch the website's public, structured company knowledge documents."""
     if not website_url:
@@ -82,45 +157,7 @@ def load_company_website(website_url: str) -> list[dict]:
     response = requests.get(knowledge_url, timeout=60)
     response.raise_for_status()
     payload = response.json()
-    pages = payload.get("pages") if isinstance(payload, dict) else None
-    if not isinstance(pages, list) or not pages:
-        raise ValueError(
-            f"Company knowledge at {knowledge_url} must contain a non-empty pages list."
-        )
-
-    documents = []
-    for item in pages:
-        if not isinstance(item, dict):
-            raise ValueError(f"Invalid company knowledge entry at {knowledge_url}.")
-        title = item.get("title")
-        content = item.get("content")
-        page_path = item.get("path")
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError(f"Company knowledge entry at {knowledge_url} has no title.")
-        if not isinstance(content, str) or not content.strip():
-            raise ValueError(
-                f"Company knowledge entry '{title}' at {knowledge_url} has no content."
-            )
-        if page_path is not None and (
-            not isinstance(page_path, str)
-            or not page_path.startswith("/")
-            or page_path.startswith("//")
-        ):
-            raise ValueError(
-                f"Company knowledge entry '{title}' at {knowledge_url} "
-                "has an invalid page path."
-            )
-        page_source = (
-            urljoin(website_url.rstrip("/") + "/", page_path.lstrip("/"))
-            if page_path
-            else knowledge_url
-        )
-        documents.append({
-            "page": title.strip(),
-            "text": _clean_text(content),
-            "source": page_source,
-        })
-
+    documents = _parse_company_payload(payload, knowledge_url, website_url)
     print(f"[RAG Loader] Loaded {len(documents)} company pages from {knowledge_url}")
     return documents
 

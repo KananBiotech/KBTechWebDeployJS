@@ -22,5 +22,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include('authentication.urls')),
     path('api/ai/', include('authentication.ai_urls')),
+    path('api/dashboard/', include('authentication.dashboard_urls')),
+    path('api/voice/', include('authentication.voice_urls')),
     path('api/contact/', contact_submit, name='contact-submit'),
 ]

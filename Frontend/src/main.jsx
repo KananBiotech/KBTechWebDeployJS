@@ -10,17 +10,20 @@ import Contact from "./pages/Contact.jsx";
 import FAQs from "./pages/FAQs.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Login from "./pages/Login.jsx";
+import LocationSetup from "./pages/LocationSetup.jsx";
 import Register from "./pages/Register.jsx";
 import Workspace from "./pages/Workspace.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
+import { LanguageProvider } from "./context/LanguageContext.jsx";
 import { UIProvider } from "./context/UIContext.jsx";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <UIProvider>
+        <LanguageProvider>
+          <UIProvider>
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<App />} />
@@ -30,12 +33,14 @@ createRoot(document.getElementById("root")).render(
               <Route path="login" element={<Login />} />
               <Route path="forgot-password" element={<ForgotPassword />} />
               <Route path="register" element={<Register />} />
+              <Route path="setup-location" element={<LocationSetup />} />
               <Route path="dashboard" element={<Workspace />} />
               <Route path="workspace" element={<Workspace />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
-        </UIProvider>
+          </UIProvider>
+        </LanguageProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

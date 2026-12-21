@@ -21,7 +21,7 @@ export default function Logo({ tone = "dark", to = "/", subtitle = true, onClick
         <span className={`logo-title truncate text-[13px] font-bold tracking-tight sm:text-[15px] ${textColor}`}>KBTech PVT. LTD.</span>
         {subtitle && (
           <span className={`logo-subtitle mt-1 truncate font-mono text-[8px] tracking-[0.13em] uppercase sm:text-[9px] sm:tracking-[0.16em] ${subColor}`}>
-            Aquascience · Since 2024
+            Aquascience · Since 2021
           </span>
         )}
       </span>

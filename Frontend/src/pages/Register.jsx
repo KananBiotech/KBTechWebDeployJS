@@ -1,16 +1,21 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Loader2, MailCheck } from "lucide-react";
 import AuthShell from "../components/auth/AuthShell.jsx";
 import Field from "../components/auth/Field.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useUI } from "../context/UIContext.jsx";
+import { useLanguage } from "../context/LanguageContext.jsx";
+import { PAGE_TEXT } from "../i18n/pagesTranslations.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Register() {
   const { signUp, verifySignUp } = useAuth();
   const { showToast } = useUI();
+  const { language } = useLanguage();
+  const txt = (PAGE_TEXT[language] || PAGE_TEXT.en).auth;
+  const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "", otp: "" });
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState({ loading: false, message: "", stage: "register" });
@@ -28,7 +33,8 @@ export default function Register() {
       setStatus({ loading: true, message: "", stage: "verify" });
       try {
         await verifySignUp({ email: form.email.trim(), otp: form.otp });
-        setStatus({ loading: false, message: "", stage: "done" });
+        showToast("Account verified! Please set your farm location to continue.", { title: "Account created" });
+        navigate("/setup-location", { replace: true });
       } catch (err) {
         setStatus({ loading: false, message: err.message, stage: "verify" });
       }
@@ -91,30 +97,30 @@ export default function Register() {
 
   return (
     <AuthShell mode="register">
-      <p className="font-mono text-[11px] tracking-[0.22em] text-ink/45 uppercase">Join KBTech</p>
-      <h1 className="mt-2 text-3xl font-bold tracking-[-0.03em] text-ink md:text-4xl">Create your account.</h1>
+      <p className="text-[11px] font-semibold text-ink/50">{txt.joinEyebrow}</p>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink md:text-4xl">{txt.registerTitle}</h1>
       <p className="mt-2 text-sm text-ink/55">
         {status.stage === "verify"
-          ? `Enter the verification code sent to ${form.email}.`
-          : "Stay connected with our aquascience, fish farming and aqua farm community."}
+          ? `${txt.resetSubOtp} (${form.email})`
+          : txt.registerSub}
       </p>
 
       <form onSubmit={onRegister} noValidate className="mt-7 space-y-4">
         {status.stage === "verify" ? (
           <Field
-            label="Email verification code"
+            label={txt.otpLabel}
             inputMode="numeric"
             autoComplete="one-time-code"
-            placeholder="Six-digit code"
+            placeholder="000000"
             value={form.otp}
             onChange={set("otp")}
             error={errors.otp}
           />
         ) : (
           <>
-            <Field label="Your name" autoComplete="name" placeholder="Aarav Sen" value={form.name} onChange={set("name")} error={errors.name} />
+            <Field label={txt.nameLabel} autoComplete="name" placeholder="Aarav Sen" value={form.name} onChange={set("name")} error={errors.name} />
             <Field
-              label="Email"
+              label={txt.email}
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
@@ -123,20 +129,19 @@ export default function Register() {
               error={errors.email}
             />
             <Field
-              label="Password"
+              label={txt.password}
               type="password"
               autoComplete="new-password"
-              placeholder="At least 8 characters"
+              placeholder="••••••••"
               value={form.password}
               onChange={set("password")}
               error={errors.password}
-              hint="Use 8 to 128 characters."
             />
             <Field
-              label="Confirm password"
+              label={txt.confirmPassword}
               type="password"
               autoComplete="new-password"
-              placeholder="Re-enter your password"
+              placeholder="••••••••"
               value={form.confirm}
               onChange={set("confirm")}
               error={errors.confirm}
@@ -159,7 +164,7 @@ export default function Register() {
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
             <>
-              {status.stage === "verify" ? "Verify email and create account" : "Create account"}
+              {status.stage === "verify" ? txt.verifyBtn : txt.createBtn}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </>
           )}
@@ -168,17 +173,17 @@ export default function Register() {
         {status.stage === "verify" ? (
           <div className="flex items-center justify-between text-sm">
             <button type="button" onClick={resendCode} disabled={status.loading} className="font-semibold text-ink hover:text-emerald disabled:opacity-60">
-              Resend code
+              {txt.resend}
             </button>
             <button type="button" onClick={() => { setErrors({}); setStatus({ loading: false, message: "", stage: "register" }); }} className="text-ink/55 hover:text-ink">
-              Edit details
+              {txt.editDetails}
             </button>
           </div>
         ) : (
           <p className="text-center text-sm text-ink/55">
-            Already have an account?{" "}
+            {txt.haveAccount}{" "}
             <Link to="/login" className="font-semibold text-ink hover:text-emerald">
-              Sign in
+              {txt.signInBtn}
             </Link>
           </p>
         )}

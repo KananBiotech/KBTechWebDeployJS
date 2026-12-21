@@ -23,6 +23,7 @@ from pymongo.collection import Collection
 # Use relative import to avoid conflict with 'config' package in site-packages
 from ..config import (
     CHUNKS_FILE,
+    EMBEDDING_DIMENSIONS,
     FAISS_INDEX_FILE,
     MIN_SIMILARITY,
     RAG_MONGODB_COLLECTION,
@@ -33,6 +34,14 @@ from ..config import (
     VECTOR_STORE_BACKEND,
     VECTOR_STORE_DIR,
 )
+
+# In-memory cache of the active MongoDB generation so semantic search still
+# works reliably when Atlas Vector Search is missing or not yet indexed.
+_mongo_vector_cache: dict = {
+    "generation": None,
+    "matrix": None,
+    "chunks": None,
+}
 
 
 @lru_cache(maxsize=1)
@@ -78,14 +87,22 @@ def build_index(chunks: list[dict], embeddings: np.ndarray) -> faiss.Index | Col
         metadata = _mongo_metadata_collection()
         metadata.replace_one(
             {"_id": "active"},
-            {"_id": "active", "generation": generation, "count": len(documents)},
+            {
+                "_id": "active",
+                "generation": generation,
+                "count": len(documents),
+                "dimensions": int(embeddings.shape[1]),
+            },
             upsert=True,
         )
         active = metadata.find_one({"_id": "active"})
         if active and active["generation"] == generation:
             collection.delete_many({"generation": {"$ne": generation}})
+            _mongo_vector_cache["generation"] = generation
+            _mongo_vector_cache["matrix"] = embeddings.astype(np.float32)
+            _mongo_vector_cache["chunks"] = chunks
         print(
-            f"[RAG Retriever] Stored {len(documents)} vectors in "
+            f"[RAG Retriever] Stored {len(documents)} vectors (dim={embeddings.shape[1]}) in "
             f"MongoDB collection {RAG_MONGODB_COLLECTION}"
         )
         return collection
@@ -151,16 +168,112 @@ def load_index() -> tuple[faiss.Index | Collection | None, list[dict] | None]:
 
 
 def index_exists() -> bool:
-    """Returns True if a pre-built vector index exists in the configured store."""
+    """Returns True if a pre-built vector index exists with matching dimensions."""
     if VECTOR_STORE_BACKEND == "mongodb":
         metadata = _mongo_metadata_collection().find_one({"_id": "active"})
         if not metadata:
             return False
-        return _mongo_collection().count_documents(
+        stored_dims = metadata.get("dimensions")
+        if stored_dims is not None and int(stored_dims) != int(EMBEDDING_DIMENSIONS):
+            print(
+                f"[RAG Retriever] MongoDB index dimension mismatch: "
+                f"stored={stored_dims}, expected={EMBEDDING_DIMENSIONS}. Rebuild needed."
+            )
+            return False
+        count_ok = _mongo_collection().count_documents(
             {"generation": metadata["generation"]}
         ) == metadata["count"] and metadata["count"] > 0
+        if not count_ok:
+            return False
+        if stored_dims is None:
+            sample = _mongo_collection().find_one(
+                {"generation": metadata["generation"]}, {"embedding": 1}
+            )
+            emb = sample.get("embedding") if sample else None
+            if emb and len(emb) != int(EMBEDDING_DIMENSIONS):
+                print(
+                    f"[RAG Retriever] Legacy MongoDB vectors have dim={len(emb)}, "
+                    f"expected {EMBEDDING_DIMENSIONS}. Rebuild needed."
+                )
+                return False
+        return True
 
-    return os.path.exists(FAISS_INDEX_FILE) and os.path.exists(CHUNKS_FILE)
+    if not (os.path.exists(FAISS_INDEX_FILE) and os.path.exists(CHUNKS_FILE)):
+        return False
+    try:
+        index = faiss.read_index(str(FAISS_INDEX_FILE))
+        if int(index.d) != int(EMBEDDING_DIMENSIONS):
+            print(
+                f"[RAG Retriever] Local FAISS index has dim={index.d}, "
+                f"expected {EMBEDDING_DIMENSIONS}. Rebuild needed."
+            )
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def _load_mongo_vectors_into_cache(collection: Collection, generation: str):
+    if (
+        _mongo_vector_cache["generation"] == generation
+        and _mongo_vector_cache["matrix"] is not None
+        and _mongo_vector_cache["chunks"] is not None
+    ):
+        return _mongo_vector_cache["matrix"], _mongo_vector_cache["chunks"]
+
+    vectors = []
+    cached_chunks = []
+    for document in collection.find(
+        {"generation": generation}, {"_id": 0, "embedding": 1, "chunk": 1}
+    ):
+        emb = document.get("embedding")
+        chunk = document.get("chunk")
+        if emb and chunk:
+            vectors.append(emb)
+            cached_chunks.append(chunk)
+
+    if not vectors:
+        return None, None
+
+    matrix = np.array(vectors, dtype=np.float32)
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    matrix = matrix / np.maximum(norms, 1e-10)
+    _mongo_vector_cache["generation"] = generation
+    _mongo_vector_cache["matrix"] = matrix
+    _mongo_vector_cache["chunks"] = cached_chunks
+    return matrix, cached_chunks
+
+
+def _search_in_memory(
+    matrix: np.ndarray | None,
+    cached_chunks: list[dict] | None,
+    query_embedding: np.ndarray,
+    top_k: int,
+) -> list[dict]:
+    if matrix is None or not cached_chunks:
+        return []
+    q = query_embedding[0].astype(np.float32)
+    q_dim = q.shape[0]
+    if matrix.shape[1] != q_dim:
+        print(
+            f"[RAG Retriever] Dimension mismatch during search: "
+            f"matrix={matrix.shape[1]}, query={q_dim}"
+        )
+        return []
+    q_norm = np.linalg.norm(q)
+    if q_norm > 1e-10:
+        q = q / q_norm
+    scores = matrix @ q
+    top_indices = np.argsort(scores)[::-1][:top_k]
+    results = []
+    for idx in top_indices:
+        score = float(scores[idx])
+        if score < MIN_SIMILARITY:
+            continue
+        chunk = cached_chunks[int(idx)].copy()
+        chunk["score"] = round(score, 4)
+        results.append(chunk)
+    return results
 
 
 # ── Search ────────────────────────────────────────────────────
@@ -203,13 +316,31 @@ def search(index: faiss.Index | Collection | None, chunks: list[dict] | None,
             {"$project": {"chunk": 1, "score": {"$meta": "vectorSearchScore"}}},
         ]
         results = []
-        for document in _mongo_collection().aggregate(pipeline):
-            score = float(document["score"])
-            if score < MIN_SIMILARITY:
-                continue
-            chunk = document["chunk"].copy()
-            chunk["score"] = round(score, 4)
-            results.append(chunk)
+        vector_search_failed = False
+        try:
+            for document in _mongo_collection().aggregate(pipeline):
+                score = float(document["score"])
+                if score < MIN_SIMILARITY:
+                    continue
+                chunk = document["chunk"].copy()
+                chunk["score"] = round(score, 4)
+                results.append(chunk)
+        except Exception as exc:
+            vector_search_failed = True
+            print(
+                f"[RAG Retriever] Atlas $vectorSearch unavailable ({exc}); "
+                "using exact cosine similarity fallback."
+            )
+
+        if vector_search_failed or not results:
+            matrix, cached_chunks = _load_mongo_vectors_into_cache(
+                _mongo_collection(), metadata["generation"]
+            )
+            fallback_results = _search_in_memory(
+                matrix, cached_chunks, query_embedding, top_k
+            )
+            if fallback_results:
+                return fallback_results
         return results
 
     if index is None or chunks is None:

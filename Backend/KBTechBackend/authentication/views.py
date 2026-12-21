@@ -37,13 +37,48 @@ def _mongo_utc_datetime(value):
     return value.astimezone(datetime_timezone.utc)
 
 
+def _clean_location(raw):
+    if not isinstance(raw, dict):
+        return None
+    lat = raw.get('lat')
+    lon = raw.get('lon')
+    try:
+        lat_val = float(lat) if lat not in (None, '') else None
+        lon_val = float(lon) if lon not in (None, '') else None
+    except (TypeError, ValueError):
+        lat_val, lon_val = None, None
+    location = {
+        'area': str(raw.get('area') or '').strip()[:120],
+        'city': str(raw.get('city') or '').strip()[:120],
+        'district': str(raw.get('district') or '').strip()[:120],
+        'state': str(raw.get('state') or '').strip()[:120],
+        'country': str(raw.get('country') or 'India').strip()[:80],
+        'pincode': str(raw.get('pincode') or '').strip()[:20],
+        'display_name': str(raw.get('display_name') or '').strip()[:240],
+        'lat': lat_val,
+        'lon': lon_val,
+        'source': 'gps' if raw.get('source') == 'gps' else 'manual',
+    }
+    if not any([location['area'], location['city'], location['district'], location['state'], lat_val is not None]):
+        return None
+    return location
+
+
+def _normalize_language(value):
+    lang = str(value or '').strip().lower()
+    return lang if lang in ('en', 'bn', 'hi') else 'en'
+
+
 def public_user(user):
     """Only expose fields that are safe for the browser."""
+    location = _clean_location(user.get('location')) if isinstance(user.get('location'), dict) else None
     return {
         'id': str(user['_id']),
         'name': f"{user.get('first_name', '')} {user.get('last_name', '')}".strip(),
         'email': user.get('email', ''),
         'role': user.get('role', 'user'),
+        'location': location,
+        'language': _normalize_language(user.get('language')),
     }
 
 
@@ -376,6 +411,96 @@ def session_details(request):
 def me(request):
     """Returns the active user for the frontend session bootstrap."""
     return session_details(request)
+
+
+@csrf_exempt
+@api_view(['GET', 'POST', 'PUT'])
+@permission_classes([AllowAny])
+def user_location(request):
+    """Read or update the signed-in user's default farm location."""
+    token = request.headers.get('Authorization', '').removeprefix('Bearer ').strip() or request.COOKIES.get('session')
+    if not token:
+        return JsonResponse({'message': 'Authentication required.'}, status=401)
+    try:
+        db = get_database()
+        session = db.sessions.find_one({'token': token, 'expires_at': {'$gt': timezone.now()}})
+        if not session:
+            return JsonResponse({'message': 'Invalid or expired session.'}, status=401)
+        user = db.users.find_one({'_id': session['user_id']})
+        if not user:
+            return JsonResponse({'message': 'User not found.'}, status=404)
+
+        if request.method == 'GET':
+            return JsonResponse({'location': _clean_location(user.get('location')), 'user': public_user(user)})
+
+        location = _clean_location(request.data)
+        if not location:
+            return JsonResponse({'message': 'Please enter your area, district, or state (or use GPS).'}, status=400)
+
+        if not location['display_name']:
+            parts = [location['area'], location['city'], location['district'], location['state'], location['country']]
+            location['display_name'] = ', '.join(dict.fromkeys(p for p in parts if p))
+
+        db.users.update_one(
+            {'_id': user['_id']},
+            {'$set': {'location': location, 'state': location['state'], 'updated_at': timezone.now()}},
+        )
+        updated = db.users.find_one({'_id': user['_id']})
+        return JsonResponse({'message': 'Location saved.', 'location': location, 'user': public_user(updated)})
+    except Exception as error:
+        return JsonResponse({'message': mongo_error_message(error)}, status=500)
+
+
+@csrf_exempt
+@api_view(['GET', 'POST', 'PUT'])
+@permission_classes([AllowAny])
+def user_language(request):
+    """Read or persist the user's or visitor's selected language (en | bn | hi) in MongoDB."""
+    try:
+        db = get_database()
+        token = request.headers.get('Authorization', '').removeprefix('Bearer ').strip() or request.COOKIES.get('session')
+        session = (
+            db.sessions.find_one({'token': token, 'expires_at': {'$gt': timezone.now()}})
+            if token
+            else None
+        )
+        visitor_id = str(
+            request.query_params.get('visitor_id')
+            or request.data.get('visitor_id')
+            or ''
+        ).strip()[:120]
+
+        if request.method == 'GET':
+            if session:
+                user = db.users.find_one({'_id': session['user_id']}, {'language': 1})
+                if user and user.get('language'):
+                    return JsonResponse({'language': _normalize_language(user.get('language')), 'stored_in': 'user'})
+            if visitor_id:
+                doc = db.visitor_preferences.find_one({'_id': visitor_id})
+                if doc and doc.get('language'):
+                    return JsonResponse({'language': _normalize_language(doc.get('language')), 'stored_in': 'visitor'})
+            return JsonResponse({'language': 'en', 'stored_in': 'default'})
+
+        lang = _normalize_language(request.data.get('language'))
+        if session:
+            db.users.update_one(
+                {'_id': session['user_id']},
+                {'$set': {'language': lang, 'updated_at': timezone.now()}},
+            )
+            updated = db.users.find_one({'_id': session['user_id']})
+            return JsonResponse({'language': lang, 'stored_in': 'user', 'user': public_user(updated) if updated else None})
+
+        if visitor_id:
+            db.visitor_preferences.update_one(
+                {'_id': visitor_id},
+                {'$set': {'language': lang, 'updated_at': timezone.now()}, '$setOnInsert': {'created_at': timezone.now()}},
+                upsert=True,
+            )
+            return JsonResponse({'language': lang, 'stored_in': 'visitor'})
+
+        return JsonResponse({'language': lang, 'stored_in': 'client_only'})
+    except Exception as error:
+        return JsonResponse({'message': mongo_error_message(error)}, status=500)
 
 
 @csrf_exempt

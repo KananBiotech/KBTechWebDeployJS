@@ -60,6 +60,7 @@ class MongoVectorStoreTests(unittest.TestCase):
         self.metadata = FakeMetadataCollection()
         self.patches = (
             patch.object(retriever, "VECTOR_STORE_BACKEND", "mongodb"),
+            patch.object(retriever, "EMBEDDING_DIMENSIONS", 2),
             patch.object(retriever, "_mongo_collection", return_value=self.collection),
             patch.object(
                 retriever, "_mongo_metadata_collection", return_value=self.metadata

@@ -50,14 +50,23 @@ export function AuthProvider({ children }) {
     return currentUser;
   }, []);
 
+  const updateUser = useCallback((nextUser) => {
+    if (!nextUser) return;
+    const storage = localStorage.getItem("access_token") ? localStorage : sessionStorage;
+    const otherStorage = storage === localStorage ? sessionStorage : localStorage;
+    storage.setItem("upolobdhi-user", JSON.stringify(nextUser));
+    otherStorage.removeItem("upolobdhi-user");
+    setUser(nextUser);
+  }, []);
+
   const signOut = useCallback(() => {
     logout();
     setUser(null);
   }, []);
 
   const value = useMemo(
-    () => ({ user, signIn, signUp, verifySignUp, signOut }),
-    [user, signIn, signUp, verifySignUp, signOut],
+    () => ({ user, signIn, signUp, verifySignUp, updateUser, signOut }),
+    [user, signIn, signUp, verifySignUp, updateUser, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

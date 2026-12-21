@@ -22,18 +22,17 @@ STAGES = {
 DIAGNOSIS_TURN_THRESHOLD = 3
 CSS_FILE = "ui/style.css"
 
-# ── Groq Models ───────────────────────────────────────────────
+# ── Gemini Models ─────────────────────────────────────────────
+DEFAULT_MODEL = os.getenv("GEMINI_GENERATION_MODEL", "gemini-3.5-flash-lite").strip()
 AVAILABLE_MODELS = {
-    "openai/gpt-oss-20b"       : "GPT OSS 20B — Fast ⚡",
-    "openai/gpt-oss-120b"      : "GPT OSS 120B — Best Quality ⭐",
-    "qwen/qwen3.6-27b"         : "Qwen 3.6 27B — Strong Quality",
+    DEFAULT_MODEL: "Gemini Flash Lite — Fast & Accurate",
+    "gemini-2.5-flash-lite": "Gemini 2.5 Flash Lite",
+    "gemini-2.5-flash": "Gemini 2.5 Flash",
 }
-# The former Llama models were retired by Groq and now return HTTP 404.
-DEFAULT_MODEL      = "openai/gpt-oss-20b"
 
 # ── LLM Parameters ────────────────────────────────────────────
-MAX_TOKENS          = 2000
-TEMPERATURE         = 0.2
+MAX_TOKENS = 1200
+TEMPERATURE = 0.2
 
 # ── RAG Configuration ─────────────────────────────────────────
 # Dataset Paths.  The loader scans every topic folder below DATA_ROOT, so
@@ -65,13 +64,14 @@ RAG_MONGODB_COLLECTION  = os.getenv("RAG_MONGODB_COLLECTION", "chunks").strip()
 RAG_MONGODB_INDEX_NAME  = os.getenv("RAG_MONGODB_INDEX_NAME", "rag_vector_index").strip()
 VECTOR_STORE_BACKEND    = "mongodb" if RAG_MONGODB_URI else "faiss"
 
-# Embedding model
-EMBEDDING_MODEL    = "all-MiniLM-L6-v2"
+# Embedding model (Gemini)
+EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip()
+EMBEDDING_DIMENSIONS = int(os.getenv("GEMINI_EMBEDDING_DIMENSIONS", "768").strip() or "768")
 
 # Chunking settings
 CHUNK_SIZE         = 1000
 CHUNK_OVERLAP      = 200
 
 # Retrieval settings
-TOP_K_RESULTS      = 5
-MIN_SIMILARITY     = 0.3
+TOP_K_RESULTS      = 6
+MIN_SIMILARITY     = 0.35

@@ -5,12 +5,16 @@ import AuthShell from "../components/auth/AuthShell.jsx";
 import Field from "../components/auth/Field.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useUI } from "../context/UIContext.jsx";
+import { useLanguage } from "../context/LanguageContext.jsx";
+import { PAGE_TEXT } from "../i18n/pagesTranslations.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
   const { signIn } = useAuth();
   const { showToast } = useUI();
+  const { language } = useLanguage();
+  const txt = (PAGE_TEXT[language] || PAGE_TEXT.en).auth;
   const navigate = useNavigate();
   const location = useLocation();
   // Keep users signed in across browser restarts unless they explicitly opt out.
@@ -42,13 +46,13 @@ export default function Login() {
 
   return (
     <AuthShell mode="login">
-      <p className="font-mono text-[11px] tracking-[0.22em] text-ink/45 uppercase">KBTech member access</p>
-      <h1 className="mt-2 text-3xl font-bold tracking-[-0.03em] text-ink md:text-4xl">Welcome to KBTech.</h1>
-      <p className="mt-2 text-sm text-ink/55">Sign in to explore aquaculture knowledge, farm support and company updates.</p>
+      <p className="text-[11px] font-semibold text-ink/50">{txt.memberAccess}</p>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink md:text-4xl">{txt.welcomeTitle}</h1>
+      <p className="mt-2 text-sm text-ink/55">{txt.welcomeSub}</p>
 
       <form onSubmit={onSubmit} noValidate className="mt-8 space-y-5">
         <Field
-          label="Email"
+          label={txt.email}
           type="email"
           autoComplete="email"
           placeholder="you@example.com"
@@ -57,10 +61,10 @@ export default function Login() {
           error={errors.email}
         />
         <Field
-          label="Password"
+          label={txt.password}
           type="password"
           autoComplete="current-password"
-          placeholder="Your password"
+          placeholder="••••••••"
           value={form.password}
           onChange={set("password")}
           error={errors.password}
@@ -74,10 +78,10 @@ export default function Login() {
               onChange={set("remember")}
               className="size-4 rounded border-ink/20 accent-emerald"
             />
-            Remember me
+            {txt.remember}
           </label>
           <Link to="/forgot-password" className="text-sm font-semibold text-ink/70 hover:text-emerald">
-            Forgot password?
+            {txt.forgot}
           </Link>
         </div>
 
@@ -96,16 +100,16 @@ export default function Login() {
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
             <>
-              Sign in
+              {txt.signInBtn}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </>
           )}
         </button>
 
         <p className="text-center text-sm text-ink/55">
-          New to KBTech?{" "}
+          {txt.newTo}{" "}
           <Link to="/register" className="font-semibold text-ink hover:text-emerald">
-            Create an account
+            {txt.createAccountLink}
           </Link>
         </p>
       </form>

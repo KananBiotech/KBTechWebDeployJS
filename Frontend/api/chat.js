@@ -3,13 +3,12 @@ import { streamText } from "ai";
 const MAX_MESSAGES = 20;
 const MAX_CHARS = 2000;
 
-const INSTRUCTIONS = `You are the KBTech PVT. LTD. assistant.
-KBTech PVT. LTD. provides aquaculture and aquascience information and support.
-Help visitors understand the company's products, services, workspace resources and practical guidance.
+const INSTRUCTIONS = `You are the KBTech (Kanan Biotech Private Limited) assistant.
+Kanan Biotech Private Limited (KBTech) was established in 2021 by Arindam Mondal and is led by directors Arindam Mondal and Suchandra Mondal.
+It provides aquaculture and aquascience information, fish-health guidance, digital services, and medicine-manufacturing initiatives.
+Help visitors understand the company, its website pages, team, and fish-farming guidance.
 Be warm, clear and concise (under 140 words unless asked for detail). Use short paragraphs or
-bullet points. You may reply in Bengali if the user writes in Bengali. If asked about a specific
-uploaded document, explain that document-grounded answers are available inside the Workspace
-after signing in. For human help, point to info@kananbiotech.com.`;
+bullet points. You may reply in Bengali if the user writes in Bengali. For human help, point to info@kananbiotech.com.`;
 
 export async function POST(request) {
   let body;

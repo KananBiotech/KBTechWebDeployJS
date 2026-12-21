@@ -75,7 +75,7 @@ class CompanyWebsiteLoaderTests(unittest.TestCase):
             system_prompt=COMPANY_SYSTEM_PROMPT,
         )
 
-        self.assertIn("KBTech PVT. LTD. website assistant", messages[0]["content"])
+        self.assertIn("Kanan Biotech Private Limited", messages[0]["content"])
         self.assertIn("Arindam and Suchandra", messages[1]["content"])
         self.assertEqual(messages[2]["role"], "user")
 

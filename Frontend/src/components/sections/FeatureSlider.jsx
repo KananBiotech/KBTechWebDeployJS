@@ -1,31 +1,34 @@
 import { Droplets, Fish, Globe2, HeartHandshake, Server, Sprout, Users } from "lucide-react";
 import Reveal from "../Reveal.jsx";
 import CardSlider from "../CardSlider.jsx";
-
-const FEATURES = [
-  { icon: Fish, tag: "Aquaculture", title: "Healthier fish", body: "Practical ideas for fish care, stock health and confident day-to-day farm decisions.", tone: "bg-ink text-cream" },
-  { icon: Droplets, tag: "Water", title: "Cleaner water", body: "Build better awareness around water quality and the aquatic environments fish depend on.", tone: "bg-paper text-ink" },
-  { icon: Sprout, tag: "Growth", title: "Sustainable aquafarms", body: "Support responsible growth with aquascience-led thinking and long-term care.", tone: "bg-mint text-ink" },
-  { icon: Server, tag: "Technology", title: "Reliable digital systems", body: "Server management keeps KBTech's digital services dependable and connected.", tone: "bg-paper text-ink" },
-  { icon: HeartHandshake, tag: "Community", title: "People-first support", body: "We connect farmers, partners and the wider aquaculture community through clear communication.", tone: "bg-ink text-cream" },
-  { icon: Globe2, tag: "Aquascience", title: "Built for aquatic life", body: "A focused company home for fish, aquafarm and aquatic ecosystem knowledge.", tone: "bg-amber text-ink" },
-  { icon: Users, tag: "Team", title: "Many skills, one mission", body: "Arindam Mondal and the KBTech team bring science, web and AI/ML together.", tone: "bg-paper text-ink" },
-];
+import { useLanguage } from "../../context/LanguageContext.jsx";
 
 export default function FeatureSlider() {
+  const { t } = useLanguage();
+
+  const features = [
+    { icon: Fish, tag: t("feat.f1Tag"), title: t("feat.f1Title"), body: t("feat.f1Body"), tone: "bg-ink text-cream" },
+    { icon: Droplets, tag: t("feat.f2Tag"), title: t("feat.f2Title"), body: t("feat.f2Body"), tone: "bg-paper text-ink" },
+    { icon: Sprout, tag: t("feat.f3Tag"), title: t("feat.f3Title"), body: t("feat.f3Body"), tone: "bg-mint text-ink" },
+    { icon: Server, tag: t("feat.f4Tag"), title: t("feat.f4Title"), body: t("feat.f4Body"), tone: "bg-paper text-ink" },
+    { icon: HeartHandshake, tag: t("feat.f5Tag"), title: t("feat.f5Title"), body: t("feat.f5Body"), tone: "bg-ink text-cream" },
+    { icon: Globe2, tag: t("feat.f6Tag"), title: t("feat.f6Title"), body: t("feat.f6Body"), tone: "bg-amber text-ink" },
+    { icon: Users, tag: t("feat.f7Tag"), title: t("feat.f7Title"), body: t("feat.f7Body"), tone: "bg-paper text-ink" },
+  ];
+
   return (
     <section className="overflow-hidden bg-sage py-16 text-ink sm:py-24 md:py-32">
       <div className="mx-auto max-w-7xl px-5 md:px-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <Reveal>
-            <p className="font-mono text-xs tracking-[0.2em] text-emerald uppercase">Inside the workspace / 04</p>
-            <h2 className="mt-5 max-w-2xl text-[clamp(2.25rem,5vw,4rem)] leading-[0.95] font-bold tracking-[-0.045em] text-balance">
-              Built for the way you actually study.
+            <p className="text-xs font-semibold text-emerald">{t("feat.eyebrow")}</p>
+            <h2 className="mt-5 max-w-2xl text-[clamp(2.2rem,4.5vw,3.6rem)] leading-[1.08] font-bold tracking-tight text-balance">
+              {t("feat.title")}
             </h2>
           </Reveal>
           <Reveal delay={100}>
             <p className="max-w-sm leading-relaxed text-pretty text-ink/60">
-              Drag, swipe or use the arrows to explore what&apos;s waiting inside your workspace.
+              {t("feat.body")}
             </p>
           </Reveal>
         </div>
@@ -33,7 +36,7 @@ export default function FeatureSlider() {
         <Reveal className="mt-10 sm:mt-14" delay={150}>
           <CardSlider
             label="KBTech focus areas"
-            items={FEATURES}
+            items={features}
             renderCard={(f, i) => {
               const Icon = f.icon;
               return (
@@ -46,7 +49,7 @@ export default function FeatureSlider() {
                     <span className="grid size-12 place-items-center rounded-2xl border border-current/20 transition-transform duration-500 group-hover:rotate-[-8deg]">
                       <Icon className="size-5" aria-hidden="true" />
                     </span>
-                    <span className="font-mono text-[11px] tracking-[0.2em] uppercase opacity-50">
+                    <span className="text-[11px] font-medium opacity-55">
                       {String(i + 1).padStart(2, "0")} · {f.tag}
                     </span>
                   </div>

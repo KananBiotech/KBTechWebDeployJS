@@ -1,79 +1,477 @@
-import { ArrowUpRight } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ChevronUp,
+  CloudSun,
+  Home,
+  LogOut,
+  Mail,
+  MapPin,
+  Menu,
+  Stethoscope,
+  X,
+} from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { LogoMark } from "../components/Logo.jsx";
+import WeatherActivityView from "../components/dashboard/WeatherActivityView.jsx";
+import VoiceAssistantView from "../components/dashboard/VoiceAssistantView.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useLanguage } from "../context/LanguageContext.jsx";
+import {
+  askVoiceAssistant,
+  clearVoiceHistory,
+  createActivity,
+  deleteActivity,
+  fetchVoiceHistory,
+  fetchWeather,
+  listActivities,
+  updateActivity,
+} from "../services/dashboard.js";
+
+function localTodayStr() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 export default function Workspace() {
   const { user, signOut } = useAuth();
+  const { t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
 
+  const [activeTab, setActiveTab] = useState("weather");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  const [weather, setWeather] = useState(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState("");
+  const [weatherOrigin, setWeatherOrigin] = useState("");
+
+  const [activities, setActivities] = useState([]);
+  const [activitiesLoading, setActivitiesLoading] = useState(false);
+  const [activitiesError, setActivitiesError] = useState("");
+
+  const [voiceHistory, setVoiceHistory] = useState([]);
+
+  const todayStr = localTodayStr();
+  const farmerName = user?.name || user?.full_name || user?.email?.split("@")[0] || "Farmer";
+  const initials = farmerName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "KB";
+
+  const loadWeather = useCallback(async (opts = { city: "Kolkata" }, originLabel = "") => {
+    setWeatherLoading(true);
+    setWeatherError("");
+    try {
+      const data = await fetchWeather(opts);
+      setWeather(data);
+      if (originLabel) setWeatherOrigin(originLabel);
+      else if (opts?.lat != null && opts?.lon != null) setWeatherOrigin("Live GPS");
+      else setWeatherOrigin("");
+    } catch (err) {
+      setWeatherError(err.message || "Unable to fetch live weather.");
+    } finally {
+      setWeatherLoading(false);
+    }
+  }, []);
+
+  const loadDefaultOrSavedWeather = useCallback(() => {
+    const loc = user?.location;
+    if (loc?.lat != null && loc?.lon != null) {
+      loadWeather({ lat: loc.lat, lon: loc.lon }, "Saved location");
+      return;
+    }
+    const query = [loc?.city, loc?.district, loc?.area, loc?.state].find(Boolean);
+    if (query) {
+      loadWeather({ city: query }, "Saved location");
+      return;
+    }
+    loadWeather({ city: "Kolkata" }, "Default");
+  }, [loadWeather, user?.location]);
+
+  const loadActivities = useCallback(async () => {
+    if (!user) return;
+    setActivitiesLoading(true);
+    setActivitiesError("");
+    try {
+      const items = await listActivities(todayStr);
+      setActivities(items);
+    } catch (err) {
+      setActivitiesError(err.message || "Unable to load activities.");
+    } finally {
+      setActivitiesLoading(false);
+    }
+  }, [todayStr, user]);
+
+  const refreshVoiceHistory = useCallback(async () => {
+    if (!user) return;
+    try {
+      const items = await fetchVoiceHistory({ limit: 30 });
+      setVoiceHistory(items);
+    } catch {
+      // Non-blocking history panel
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onPointerDown = (e) => {
+      if (!e.target.closest("[data-profile-menu]")) setProfileMenuOpen(false);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
+    if (!user) return;
+    loadActivities();
+    refreshVoiceHistory();
+
+    let cancelled = false;
+    const fallbackToSaved = () => {
+      if (!cancelled) loadDefaultOrSavedWeather();
+    };
+
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      setWeatherLoading(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (cancelled) return;
+          loadWeather(
+            { lat: pos.coords.latitude, lon: pos.coords.longitude },
+            "Live GPS",
+          );
+        },
+        fallbackToSaved,
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 },
+      );
+    } else {
+      fallbackToSaved();
+    }
+
+    return () => {
+      cancelled = true;
+    };
+    // Run automatically when entering dashboard / switching signed-in user
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
 
-  const name = user.name || user.email || "there";
+  const handleAddActivity = async (payload) => {
+    setActivitiesError("");
+    try {
+      const created = await createActivity(payload);
+      setActivities((prev) => [created, ...prev]);
+    } catch (err) {
+      setActivitiesError(err.message || "Could not add activity.");
+    }
+  };
+
+  const handleToggleActivity = async (item) => {
+    setActivitiesError("");
+    try {
+      const updated = await updateActivity(item.id, { completed: !item.completed });
+      setActivities((prev) => prev.map((a) => (a.id === item.id ? updated : a)));
+    } catch (err) {
+      setActivitiesError(err.message || "Could not update activity.");
+    }
+  };
+
+  const handleDeleteActivity = async (id) => {
+    setActivitiesError("");
+    try {
+      await deleteActivity(id);
+      setActivities((prev) => prev.filter((a) => a.id !== id));
+    } catch (err) {
+      setActivitiesError(err.message || "Could not delete activity.");
+    }
+  };
+
+  const handleClearVoiceHistory = async () => {
+    try {
+      await clearVoiceHistory();
+      setVoiceHistory([]);
+    } catch {
+      // Ignore clear error
+    }
+  };
 
   const onSignOut = () => {
     signOut();
     navigate("/login", { replace: true });
   };
 
+  const navItems = [
+    {
+      id: "weather",
+      label: t("dash.weatherTasks"),
+      sublabel: t("dash.weatherSub"),
+      icon: CloudSun,
+    },
+    {
+      id: "voice",
+      label: t("dash.fishDoctor"),
+      sublabel: t("dash.doctorSub"),
+      icon: Stethoscope,
+    },
+  ];
+
+  const selectTab = (id) => {
+    setActiveTab(id);
+    setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
+  };
+
+  const SidebarContent = (
+    <div className="flex h-full flex-col justify-between bg-ink p-5 text-cream">
+      <div>
+        {/* Brand */}
+        <Link to="/" className="flex items-center gap-3 rounded-2xl p-1 transition-opacity hover:opacity-90">
+          <LogoMark className="size-10 shrink-0 rounded-xl border border-cream/15 bg-cream p-0.5" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold tracking-tight text-cream">{t("dash.title")}</p>
+            <p className="truncate text-[11px] font-medium text-mint">
+              Kanan Biotech Pvt. Ltd.
+            </p>
+          </div>
+        </Link>
+
+        {/* Navigation */}
+        <p className="mt-8 mb-2.5 px-2 text-xs font-medium text-cream/45">
+          {t("dash.workspace")}
+        </p>
+        <nav aria-label="Dashboard navigation" className="space-y-1.5">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectTab(item.id)}
+                className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-all ${
+                  active
+                    ? "bg-mint text-ink shadow-[0_12px_30px_-14px_rgba(95,242,176,0.7)]"
+                    : "text-cream/75 hover:bg-cream/8 hover:text-cream"
+                }`}
+              >
+                <span
+                  className={`grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl ${
+                    item.id === "voice"
+                      ? "bg-white p-0.5"
+                      : active
+                        ? "bg-ink text-mint"
+                        : "bg-cream/10 text-mint"
+                  }`}
+                >
+                  {item.id === "voice" ? (
+                    <img
+                      src="/fish-doctor-logo.jpg"
+                      alt="Fish Doctor"
+                      className="size-full rounded-lg object-contain"
+                    />
+                  ) : (
+                    <Icon className="size-4" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{item.label}</span>
+                  <span className={`block truncate text-[11px] ${active ? "text-ink/70" : "text-cream/45"}`}>
+                    {item.sublabel}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Profile Card with Expandable Account Menu */}
+      <div data-profile-menu className="relative border-t border-cream/10 pt-4">
+        {profileMenuOpen && (
+          <div
+            role="menu"
+            aria-label="Account options"
+            className="pop-in absolute right-0 bottom-full left-0 mb-2 space-y-1 rounded-2xl border border-cream/15 bg-ink-2 p-2 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.65)]"
+          >
+            <Link
+              to="/setup-location"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setMobileMenuOpen(false);
+              }}
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium text-cream/85 transition-colors hover:bg-cream/10 hover:text-cream"
+            >
+              <MapPin className="size-4 text-mint" /> {t("dash.farmLocation")}
+            </Link>
+            <Link
+              to="/"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setMobileMenuOpen(false);
+              }}
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium text-cream/85 transition-colors hover:bg-cream/10 hover:text-cream"
+            >
+              <Home className="size-4 text-mint" /> {t("dash.backWebsite")}
+            </Link>
+            <Link
+              to="/contact"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setMobileMenuOpen(false);
+              }}
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium text-cream/85 transition-colors hover:bg-cream/10 hover:text-cream"
+            >
+              <Mail className="size-4 text-mint" /> {t("dash.contactExperts")}
+            </Link>
+            <div className="my-1 border-t border-cream/10" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                onSignOut();
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/15 hover:text-red-200"
+            >
+              <LogOut className="size-4" /> {t("dash.signOut")}
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setProfileMenuOpen((open) => !open)}
+          aria-expanded={profileMenuOpen}
+          aria-haspopup="menu"
+          className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors ${
+            profileMenuOpen
+              ? "border-mint/40 bg-ink-2"
+              : "border-cream/10 bg-ink-2 hover:border-cream/25"
+          }`}
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-mint text-sm font-bold text-ink">
+            {initials}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-cream">{farmerName}</p>
+            <p className="truncate text-[11px] text-cream/50">{user.email || "Registered Farmer"}</p>
+          </div>
+          <ChevronUp
+            className={`size-4 shrink-0 text-cream/50 transition-transform duration-200 ${
+              profileMenuOpen ? "rotate-180 text-mint" : ""
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <section className="min-h-dvh bg-cream px-5 py-8 text-ink sm:px-8 sm:py-12">
-      <div className="mx-auto max-w-5xl">
-        <div className="flex items-start justify-between gap-6">
-          <div>
-            <p className="font-mono text-xs tracking-[0.2em] text-emerald uppercase">KBTech Workspace</p>
-            <h1 className="mt-3 text-3xl font-semibold sm:text-4xl">Dashboard</h1>
-            <p className="mt-2 text-ink/60">Login successful. Welcome, {name}.</p>
+    <div className="flex min-h-dvh bg-cream text-ink">
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden w-[276px] shrink-0 border-r border-ink/10 lg:sticky lg:top-0 lg:block lg:h-dvh">
+        {SidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-[70] flex lg:hidden">
+          <div className="relative h-full w-[280px] max-w-[82vw] shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close sidebar"
+              className="absolute top-4 right-4 z-10 grid size-9 place-items-center rounded-xl bg-cream/10 text-cream"
+            >
+              <X className="size-5" />
+            </button>
+            {SidebarContent}
           </div>
           <button
             type="button"
-            onClick={onSignOut}
-            className="shrink-0 rounded-xl border border-ink/15 px-4 py-2 text-sm font-medium transition-colors hover:bg-ink hover:text-cream"
+            aria-label="Dismiss sidebar"
+            className="flex-1 bg-black/50 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile Top Bar */}
+        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-ink/10 bg-ink px-4 py-3 text-cream lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="grid size-9 place-items-center rounded-xl bg-cream/10 text-mint"
+            >
+              <Menu className="size-5" />
+            </button>
+            <span className="text-sm font-bold tracking-tight">
+              {activeTab === "weather" ? t("dash.weatherTasks") : t("dash.fishDoctor")}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === "weather" ? "voice" : "weather")}
+            className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1.5 text-xs font-semibold text-ink"
           >
-            Sign out
+            {activeTab === "weather" ? <Stethoscope className="size-3.5" /> : <CloudSun className="size-3.5" />}
+            {activeTab === "weather" ? t("dash.doctorShort") : t("dash.weatherShort")}
           </button>
         </div>
 
-        <article
-          aria-labelledby="developing-title"
-          className="grain relative mt-10 overflow-hidden rounded-[28px] bg-ink px-6 py-12 text-cream shadow-[0_30px_90px_-40px_rgba(7,17,14,0.65)] sm:px-10 sm:py-16 md:mt-14 md:rounded-[36px] md:px-16"
-        >
-          <div className="grid-lines absolute inset-0 opacity-70" aria-hidden="true" />
-          <div className="pointer-events-none absolute -top-20 left-1/2 size-72 -translate-x-1/2 rounded-full bg-mint/15 blur-3xl md:size-96" aria-hidden="true" />
-
-          <div className="relative mx-auto flex max-w-3xl flex-col items-center text-center">
-            <div className="relative grid size-48 place-items-center sm:size-56 md:size-64">
-              <span className="pulse-ring absolute inset-5 rounded-full border border-mint/45" aria-hidden="true" />
-              <span className="orbit absolute inset-1 rounded-full border border-dashed border-mint/25" aria-hidden="true" />
-              <LogoMark className="float-y relative size-36 rounded-[28px] border border-cream/15 bg-cream p-1.5 shadow-[0_20px_70px_-20px_rgba(95,242,176,0.5)] sm:size-44 md:size-48" />
-              <span className="scan-line absolute inset-x-7 top-0 h-px bg-mint/80 shadow-[0_0_16px_4px_rgba(95,242,176,0.35)]" aria-hidden="true" />
-            </div>
-
-            <p className="mt-8 inline-flex items-center gap-2 rounded-full border border-mint/20 bg-mint/10 px-4 py-2 font-mono text-[11px] tracking-[0.18em] text-mint uppercase">
-              <span className="relative size-2">
-                <span className="pulse-ring absolute inset-0 rounded-full bg-mint" aria-hidden="true" />
-                <span className="relative block size-2 rounded-full bg-mint" />
-              </span>
-              In development
-            </p>
-            <h2 id="developing-title" className="mt-5 text-4xl font-bold tracking-tight text-balance sm:text-5xl md:text-6xl">
-              Developing Mode
-            </h2>
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-cream/65 sm:text-lg">
-              Your KBTech workspace is being prepared. We&apos;re working on tools for fish-health guidance,
-              aquafarm support and easier access to our team. Thanks for being here while we build it.
-            </p>
-            <Link
-              to="/contact"
-              className="group mt-8 inline-flex h-12 items-center gap-2 rounded-xl bg-mint px-6 font-semibold text-ink transition-colors hover:bg-mint-soft"
-            >
-              Contact our team
-              <ArrowUpRight className="size-4 transition-transform group-hover:rotate-45" aria-hidden="true" />
-            </Link>
-          </div>
-        </article>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-9">
+          {activeTab === "weather" ? (
+            <WeatherActivityView
+              farmerName={farmerName}
+              weather={weather}
+              weatherLoading={weatherLoading}
+              weatherError={weatherError}
+              weatherOrigin={weatherOrigin}
+              onLoadWeather={loadWeather}
+              activities={activities}
+              activitiesLoading={activitiesLoading}
+              activitiesError={activitiesError}
+              onAddActivity={handleAddActivity}
+              onToggleActivity={handleToggleActivity}
+              onDeleteActivity={handleDeleteActivity}
+              onOpenVoice={() => setActiveTab("voice")}
+              todayStr={todayStr}
+            />
+          ) : (
+            <VoiceAssistantView
+              farmerName={farmerName}
+              weather={weather}
+              activities={activities}
+              voiceHistory={voiceHistory}
+              onAskVoice={askVoiceAssistant}
+              onRefreshHistory={refreshVoiceHistory}
+              onClearHistory={handleClearVoiceHistory}
+            />
+          )}
+        </main>
       </div>
-    </section>
+    </div>
   );
 }
