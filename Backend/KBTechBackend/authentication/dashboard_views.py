@@ -627,7 +627,7 @@ def voice_ask(request):
         return JsonResponse(payload)
     except requests.RequestException:
         return JsonResponse(
-            {"error": "AI Voice Assistant server (port 8002) is unreachable. Start AI-VoiceAssistantDoctor first."},
+            {"error": f"Fish Doctor voice server ({voice_url}) is unreachable. Please try again in a moment."},
             status=502,
         )
     except Exception as err:

@@ -19,6 +19,8 @@ _assistant = AIVoiceGuideAssistant()
 
 
 def health_check(request):
+    if request.method == "HEAD":
+        return HttpResponse(status=200)
     return JsonResponse(
         {
             "status": "ok",
