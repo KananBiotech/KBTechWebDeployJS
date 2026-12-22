@@ -18,6 +18,10 @@ from .mongo import get_database
 _assistant = AIVoiceGuideAssistant()
 
 
+def favicon(request):
+    return HttpResponse(status=204)
+
+
 def health_check(request):
     if request.method == "HEAD":
         return HttpResponse(status=200)
