@@ -85,10 +85,13 @@ def public_user(user):
 def create_session(user):
     token = secrets.token_urlsafe(48)
     expires_at = timezone.now() + timedelta(days=7)
-    get_database().sessions.update_one(
-        {'user_id': str(user['_id'])},
-        {'$set': {'token': token, 'role': user.get('role', 'user'), 'expires_at': expires_at}},
-        upsert=True,
+    get_database().sessions.insert_one(
+        {
+            'user_id': str(user['_id']),
+            'token': token,
+            'role': user.get('role', 'user'),
+            'expires_at': expires_at,
+        }
     )
     return {'access_token': token, 'token': token, 'user': public_user(user), 'expires_at': expires_at.isoformat()}
 
@@ -374,7 +377,11 @@ def save_session(request):
         user = get_database().users.find_one({'_id': str(user_id)}, {'role': 1})
         if not user:
             return JsonResponse({'message': 'User not found.'}, status=404)
-        get_database().sessions.update_one({'user_id': str(user_id)}, {'$set': {'token': token, 'role': user.get('role', 'user'), 'expires_at': timezone.now() + timedelta(days=7)}}, upsert=True)
+        get_database().sessions.update_one(
+            {'token': token},
+            {'$set': {'user_id': str(user_id), 'token': token, 'role': user.get('role', 'user'), 'expires_at': timezone.now() + timedelta(days=7)}},
+            upsert=True,
+        )
         return JsonResponse({'status': 200, 'message': 'Session saved.'})
     except Exception as error:
         return JsonResponse({'message': mongo_error_message(error)}, status=500)

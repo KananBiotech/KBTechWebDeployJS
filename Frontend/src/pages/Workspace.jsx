@@ -94,6 +94,18 @@ export default function Workspace() {
     loadWeather({ city: "Kolkata" }, "Default");
   }, [loadWeather, user?.location]);
 
+  const handleUnauthorized = useCallback(
+    (err) => {
+      if (err?.status === 401) {
+        signOut();
+        navigate("/login", { replace: true, state: { from: location.pathname } });
+        return true;
+      }
+      return false;
+    },
+    [location.pathname, navigate, signOut],
+  );
+
   const loadActivities = useCallback(async () => {
     if (!user) return;
     setActivitiesLoading(true);
@@ -102,21 +114,22 @@ export default function Workspace() {
       const items = await listActivities(todayStr);
       setActivities(items);
     } catch (err) {
+      if (handleUnauthorized(err)) return;
       setActivitiesError(err.message || "Unable to load activities.");
     } finally {
       setActivitiesLoading(false);
     }
-  }, [todayStr, user]);
+  }, [handleUnauthorized, todayStr, user]);
 
   const refreshVoiceHistory = useCallback(async () => {
     if (!user) return;
     try {
       const items = await fetchVoiceHistory({ limit: 30 });
       setVoiceHistory(items);
-    } catch {
-      // Non-blocking history panel
+    } catch (err) {
+      handleUnauthorized(err);
     }
-  }, [user]);
+  }, [handleUnauthorized, user]);
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -208,6 +221,18 @@ export default function Workspace() {
       // Ignore clear error
     }
   };
+
+  const handleAskVoice = useCallback(
+    async (payload) => {
+      try {
+        return await askVoiceAssistant(payload);
+      } catch (err) {
+        handleUnauthorized(err);
+        throw err;
+      }
+    },
+    [handleUnauthorized],
+  );
 
   const onSignOut = () => {
     signOut();
@@ -465,7 +490,7 @@ export default function Workspace() {
               weather={weather}
               activities={activities}
               voiceHistory={voiceHistory}
-              onAskVoice={askVoiceAssistant}
+              onAskVoice={handleAskVoice}
               onRefreshHistory={refreshVoiceHistory}
               onClearHistory={handleClearVoiceHistory}
             />
