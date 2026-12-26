@@ -1,6 +1,0 @@
-Django==5.2.10
-pymongo[srv]>=4.10,<5
-python-dotenv==1.2.1
-requests==2.32.3
-edge-tts>=7.0.0
-gunicorn

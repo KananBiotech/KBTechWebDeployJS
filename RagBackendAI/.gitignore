@@ -1,38 +1,8 @@
-# Environment variables and secrets
+node_modules/
 .env
 .env.*
 !.env.example
-
-# Python virtual environments
-venv/
-.venv/
-env/
-ENV/
-
-# Python cache & bytecode
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.pytest_cache/
-.coverage
-
-# Django
-db.sqlite3
-db.sqlite3-journal
-media/
-staticfiles/
-
-# RAG local vector store
-RagSystem/vector_store/
-
-# Logs
-*.log
-
-# IDEs & OS
-.vscode/
-.idea/
-*.swp
-*.swo
+.vercel/
+npm-debug.log*
 .DS_Store
-Thumbs.db
+RagSystem/vector_store/
