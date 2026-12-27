@@ -25,12 +25,15 @@ export function parseCookies(cookieHeader) {
 
 export function extractToken(req, { includeCookie = true } = {}) {
   const auth = req.headers.authorization || req.headers.Authorization || "";
-  if (typeof auth === "string" && auth.startsWith("Bearer ")) {
-    const token = auth.slice(7).trim();
-    if (token) return token;
-  }
-  if (typeof auth === "string" && auth.trim() && !auth.includes(" ")) {
-    return auth.trim();
+  if (typeof auth === "string") {
+    const bearerMatch = auth.match(/^Bearer\s+(.+)$/i);
+    if (bearerMatch) {
+      const token = bearerMatch[1].trim();
+      if (token) return token;
+    }
+    if (auth.trim() && !auth.includes(" ")) {
+      return auth.trim();
+    }
   }
   if (includeCookie) {
     const cookies = parseCookies(req.headers.cookie);

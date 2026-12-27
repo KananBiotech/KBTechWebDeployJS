@@ -8,6 +8,7 @@ export const TRANSLATIONS = {
   en: {
     // Navbar
     "nav.home": "Home",
+    "nav.community": "Community",
     "nav.workspace": "Workspace",
     "nav.new": "New",
     "nav.about": "About",
@@ -251,6 +252,7 @@ export const TRANSLATIONS = {
   bn: {
     // Navbar
     "nav.home": "হোম",
+    "nav.community": "কমিউনিটি",
     "nav.workspace": "ওয়ার্কস্পেস",
     "nav.new": "নতুন",
     "nav.about": "আমাদের সম্পর্কে",
@@ -494,6 +496,7 @@ export const TRANSLATIONS = {
   hi: {
     // Navbar
     "nav.home": "होम",
+    "nav.community": "कम्युनिटी",
     "nav.workspace": "वर्कस्पेस",
     "nav.new": "नया",
     "nav.about": "हमारे बारे में",

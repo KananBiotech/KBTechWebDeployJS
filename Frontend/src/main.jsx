@@ -6,6 +6,7 @@ import "./App.css";
 import App from "./App.jsx";
 import Layout from "./components/Layout.jsx";
 import About from "./pages/About.jsx";
+import Community from "./pages/Community.jsx";
 import Contact from "./pages/Contact.jsx";
 import FAQs from "./pages/FAQs.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
@@ -28,6 +29,7 @@ createRoot(document.getElementById("root")).render(
             <Route element={<Layout />}>
               <Route index element={<App />} />
               <Route path="about" element={<About />} />
+              <Route path="community" element={<Community />} />
               <Route path="contact" element={<Contact />} />
               <Route path="faqs" element={<FAQs />} />
               <Route path="login" element={<Login />} />

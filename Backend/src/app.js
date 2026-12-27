@@ -4,6 +4,7 @@ import authRouter, { contactSubmit } from "./routes/auth.js";
 import aiRouter from "./routes/ai.js";
 import dashboardRouter from "./routes/dashboard.js";
 import voiceRouter from "./routes/voice.js";
+import communityRouter from "./routes/community.js";
 
 const app = express();
 
@@ -25,7 +26,7 @@ app.use(
   }),
 );
 
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "4mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 // Health check
@@ -44,6 +45,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/voice", voiceRouter);
+app.use("/api/community", communityRouter);
 app.post("/api/contact", contactSubmit);
 
 // 404 handler

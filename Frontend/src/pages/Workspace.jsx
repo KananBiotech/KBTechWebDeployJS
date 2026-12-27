@@ -7,13 +7,16 @@ import {
   Mail,
   MapPin,
   Menu,
+  Store,
   Stethoscope,
+  Truck,
   X,
 } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { LogoMark } from "../components/Logo.jsx";
 import WeatherActivityView from "../components/dashboard/WeatherActivityView.jsx";
 import VoiceAssistantView from "../components/dashboard/VoiceAssistantView.jsx";
+import SellerDashboardView from "../components/dashboard/SellerDashboardView.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import {
@@ -252,6 +255,12 @@ export default function Workspace() {
       sublabel: t("dash.doctorSub"),
       icon: Stethoscope,
     },
+    {
+      id: "sales",
+      label: "Sales & Tracking",
+      sublabel: "Manage fish orders & delivery",
+      icon: Truck,
+    },
   ];
 
   const selectTab = (id) => {
@@ -342,6 +351,17 @@ export default function Workspace() {
               className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium text-cream/85 transition-colors hover:bg-cream/10 hover:text-cream"
             >
               <MapPin className="size-4 text-mint" /> {t("dash.farmLocation")}
+            </Link>
+            <Link
+              to="/community"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setMobileMenuOpen(false);
+              }}
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium text-cream/85 transition-colors hover:bg-cream/10 hover:text-cream"
+            >
+              <Store className="size-4 text-mint" /> Farmer Community
             </Link>
             <Link
               to="/"
@@ -453,16 +473,38 @@ export default function Workspace() {
               <Menu className="size-5" />
             </button>
             <span className="text-sm font-bold tracking-tight">
-              {activeTab === "weather" ? t("dash.weatherTasks") : t("dash.fishDoctor")}
+              {activeTab === "weather"
+                ? t("dash.weatherTasks")
+                : activeTab === "voice"
+                  ? t("dash.fishDoctor")
+                  : "Sales & Tracking"}
             </span>
           </div>
           <button
             type="button"
-            onClick={() => setActiveTab(activeTab === "weather" ? "voice" : "weather")}
+            onClick={() =>
+              setActiveTab(
+                activeTab === "weather"
+                  ? "sales"
+                  : activeTab === "sales"
+                    ? "voice"
+                    : "weather",
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1.5 text-xs font-semibold text-ink"
           >
-            {activeTab === "weather" ? <Stethoscope className="size-3.5" /> : <CloudSun className="size-3.5" />}
-            {activeTab === "weather" ? t("dash.doctorShort") : t("dash.weatherShort")}
+            {activeTab === "weather" ? (
+              <Truck className="size-3.5" />
+            ) : activeTab === "sales" ? (
+              <Stethoscope className="size-3.5" />
+            ) : (
+              <CloudSun className="size-3.5" />
+            )}
+            {activeTab === "weather"
+              ? "Sales"
+              : activeTab === "sales"
+                ? t("dash.doctorShort")
+                : t("dash.weatherShort")}
           </button>
         </div>
 
@@ -484,6 +526,8 @@ export default function Workspace() {
               onOpenVoice={() => setActiveTab("voice")}
               todayStr={todayStr}
             />
+          ) : activeTab === "sales" ? (
+            <SellerDashboardView user={user} onUnauthorized={handleUnauthorized} />
           ) : (
             <VoiceAssistantView
               farmerName={farmerName}

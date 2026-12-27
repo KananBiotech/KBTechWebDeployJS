@@ -98,6 +98,11 @@ export default function Navbar() {
             </NavLink>
           </li>
           <li>
+            <NavLink to="/community" className={navClass}>
+              {t("nav.community")}
+            </NavLink>
+          </li>
+          <li>
             <button
               type="button"
               onClick={openWorkspace}
@@ -244,6 +249,7 @@ export default function Navbar() {
           <ul className="flex flex-col">
             {[
               { to: "/", label: t("nav.home") },
+              { to: "/community", label: t("nav.community") },
               { action: openWorkspace, label: t("nav.workspace"), badge: true },
               { to: "/about", label: t("nav.aboutUs") },
               { to: "/contact", label: t("nav.contactUs") },

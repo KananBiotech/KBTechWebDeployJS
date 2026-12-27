@@ -37,6 +37,11 @@ async function ensureIndexes(db) {
       { unique: true },
     ),
     db.collection("voice_qa_memory").createIndex({ question_key: 1, language: 1, date: -1 }),
+    db.collection("community_listings").createIndex({ status: 1, created_at: -1 }),
+    db.collection("community_listings").createIndex({ seller_id: 1, created_at: -1 }),
+    db.collection("community_listings").createIndex({ category: 1, price: 1 }),
+    db.collection("community_orders").createIndex({ buyer_id: 1, created_at: -1 }),
+    db.collection("community_orders").createIndex({ seller_id: 1, created_at: -1 }),
   ]);
 }
 

@@ -42,6 +42,11 @@ export default function Footer() {
                   </button>
                 </li>
                 <li>
+                  <Link to="/community" className="text-cream/75 hover:text-mint">
+                    {t("nav.community")}
+                  </Link>
+                </li>
+                <li>
                   <button type="button" onClick={() => openChat()} className="text-cream/75 hover:text-mint">
                     {t("footer.askAssistant")}
                   </button>

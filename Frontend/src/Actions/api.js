@@ -52,6 +52,7 @@ const formatError = (data, fallback) => {
   if (data?.errors && typeof data.errors === 'object') {
     return Object.values(data.errors).flat().join(' ') || fallback;
   }
+  if (typeof data?.error === 'string' && data.error.trim()) return data.error;
   if (data?.error?.message) return data.error.message;
   if (Array.isArray(data?.detail)) {
     return data.detail.map(err => {
