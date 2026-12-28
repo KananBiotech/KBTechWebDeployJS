@@ -24,7 +24,9 @@ import {
   clearVoiceHistory,
   createActivity,
   deleteActivity,
+  deleteVoiceSession,
   fetchVoiceHistory,
+  fetchVoiceSession,
   fetchWeather,
   listActivities,
   updateActivity,
@@ -225,6 +227,30 @@ export default function Workspace() {
     }
   };
 
+  const handleLoadVoiceSession = useCallback(
+    async (sessionId) => {
+      try {
+        return await fetchVoiceSession(sessionId);
+      } catch (err) {
+        handleUnauthorized(err);
+        throw err;
+      }
+    },
+    [handleUnauthorized],
+  );
+
+  const handleDeleteVoiceSession = useCallback(
+    async (sessionId) => {
+      try {
+        await deleteVoiceSession(sessionId);
+        setVoiceHistory((prev) => prev.filter((item) => (item.session_id || item.id) !== sessionId));
+      } catch (err) {
+        handleUnauthorized(err);
+      }
+    },
+    [handleUnauthorized],
+  );
+
   const handleAskVoice = useCallback(
     async (payload) => {
       try {
@@ -304,8 +330,8 @@ export default function Workspace() {
               >
                 <span
                   className={`grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl ${
-                    item.id === "voice"
-                      ? "bg-white p-0.5"
+                    item.id === "voice" || item.id === "weather" || item.id === "sales"
+                      ? "bg-white p-0.5 shadow-xs"
                       : active
                         ? "bg-ink text-mint"
                         : "bg-cream/10 text-mint"
@@ -313,8 +339,20 @@ export default function Workspace() {
                 >
                   {item.id === "voice" ? (
                     <img
-                      src="/fish-doctor-logo.jpg"
+                      src="/fish-doctor-logo.png"
                       alt="Fish Doctor"
+                      className="size-full rounded-lg object-contain"
+                    />
+                  ) : item.id === "weather" ? (
+                    <img
+                      src="/weather-tasks-logo.png"
+                      alt="Weather & Tasks"
+                      className="size-full rounded-lg object-contain"
+                    />
+                  ) : item.id === "sales" ? (
+                    <img
+                      src="/fish-market-logo.png"
+                      alt="Sales & Tracking"
                       className="size-full rounded-lg object-contain"
                     />
                   ) : (
@@ -494,11 +532,23 @@ export default function Workspace() {
             className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1.5 text-xs font-semibold text-ink"
           >
             {activeTab === "weather" ? (
-              <Truck className="size-3.5" />
+              <img
+                src="/fish-market-logo.png"
+                alt="Sales & Tracking"
+                className="size-4 rounded-sm object-contain"
+              />
             ) : activeTab === "sales" ? (
-              <Stethoscope className="size-3.5" />
+              <img
+                src="/fish-doctor-logo.png"
+                alt="Fish Doctor"
+                className="size-4 rounded-sm object-contain"
+              />
             ) : (
-              <CloudSun className="size-3.5" />
+              <img
+                src="/weather-tasks-logo.png"
+                alt="Weather & Tasks"
+                className="size-4 rounded-sm object-contain"
+              />
             )}
             {activeTab === "weather"
               ? "Sales"
@@ -535,6 +585,8 @@ export default function Workspace() {
               activities={activities}
               voiceHistory={voiceHistory}
               onAskVoice={handleAskVoice}
+              onLoadSession={handleLoadVoiceSession}
+              onDeleteSession={handleDeleteVoiceSession}
               onRefreshHistory={refreshVoiceHistory}
               onClearHistory={handleClearVoiceHistory}
             />

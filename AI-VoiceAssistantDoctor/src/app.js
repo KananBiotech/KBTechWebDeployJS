@@ -2,8 +2,13 @@ import express from "express";
 import cors from "cors";
 import { ObjectId } from "mongodb";
 import { AIVoiceGuideAssistant } from "./genAI/assistant.js";
-import { configuredGeminiKeyEntries, getGenerationModel } from "./genAI/geminiVoice.js";
-import { todayStr } from "./genAI/memoryStore.js";
+import { configuredGeminiKeyEntries, getGenerationModel, parseImageDataUrl } from "./genAI/geminiVoice.js";
+import {
+  deleteChatSession,
+  getChatSession,
+  listChatSessions,
+  todayStr,
+} from "./genAI/memoryStore.js";
 import { getMaleVoice, synthesizeMaleSpeech } from "./genAI/tts.js";
 import { getDatabase } from "./lib/mongo.js";
 
@@ -18,7 +23,7 @@ app.use(
     exposedHeaders: ["X-TTS-Voice"],
   }),
 );
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "4mb" }));
 
 async function resolveUser(req, body = {}) {
   const db = await getDatabase();
@@ -118,11 +123,22 @@ app.get("/favicon.ico", (_req, res) => res.status(204).end());
 
 app.post("/api/voice/ask", async (req, res) => {
   const data = req.body || {};
-  const question = data.question;
-  if (typeof question !== "string" || !question.trim()) {
-    return res.status(400).json({ error: "Question is required." });
+  const rawQuestion = typeof data.question === "string" ? data.question.trim() : "";
+  const rawImage = typeof data.image === "string" ? data.image : typeof data.image_data_url === "string" ? data.image_data_url : "";
+
+  let imageData = null;
+  if (rawImage.trim()) {
+    try {
+      imageData = parseImageDataUrl(rawImage);
+    } catch (imgErr) {
+      return res.status(400).json({ error: imgErr.message || "Invalid image upload." });
+    }
   }
-  if (question.length > 1500) {
+
+  if (!rawQuestion && !imageData) {
+    return res.status(400).json({ error: "Please enter a question or upload a photo." });
+  }
+  if (rawQuestion.length > 1500) {
     return res.status(400).json({ error: "Question must not exceed 1500 characters." });
   }
 
@@ -162,19 +178,24 @@ app.post("/api/voice/ask", async (req, res) => {
       db,
       userId: user.id,
       farmerName: user.name,
-      question: question.trim(),
+      question: rawQuestion,
       language,
       weatherContext,
       activitiesContext,
-      history: history.slice(-10),
+      history: history.slice(-6),
+      imageData,
+      sessionId: typeof data.session_id === "string" ? data.session_id : null,
       serverUrl: resolveServerUrl(req),
     });
     result.farmer_name = user.name;
     return res.json(result);
   } catch (err) {
     const msg = String(err?.message || err);
-    const status = /gemini|voice response|no gemini/i.test(msg) ? 502 : 500;
-    return res.status(status).json({ error: status === 502 ? msg : `Voice service error: ${msg}` });
+    const isOverload = /high demand|temporarily busy|unavailable|http 503|overloaded/i.test(msg);
+    const isUpstream =
+      isOverload || /gemini|voice response|no gemini|quota|rate limit|http 429|http 5\d\d/i.test(msg);
+    const status = isOverload ? 503 : isUpstream ? 502 : 500;
+    return res.status(status).json({ error: isUpstream ? msg : `Voice service error: ${msg}` });
   }
 });
 
@@ -187,7 +208,10 @@ async function handleVoiceHistory(req, res) {
     }
 
     if (req.method === "DELETE") {
-      await db.collection("voice_qa_memory").deleteMany({ user_id: user.id });
+      await Promise.all([
+        db.collection("voice_chat_sessions").deleteMany({ user_id: user.id }),
+        db.collection("voice_qa_memory").deleteMany({ user_id: user.id }),
+      ]);
       return res.json({ status: "cleared" });
     }
 
@@ -195,30 +219,7 @@ async function handleVoiceHistory(req, res) {
     const parsedLimit = Number.parseInt(req.query?.limit || "40", 10);
     const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 40;
 
-    const query = { user_id: user.id };
-    if (language === "en" || language === "bn" || language === "hi") {
-      query.language = language;
-    }
-
-    const docs = await db
-      .collection("voice_qa_memory")
-      .find(query)
-      .sort({ updated_at: -1 })
-      .limit(limit)
-      .toArray();
-
-    const items = docs.map((d) => ({
-      id: String(d._id),
-      question: d.question_text || "",
-      answer: d.latest_answer || "",
-      language: d.language || "en",
-      date: d.date || "",
-      question_type: d.question_type || "static",
-      variation_reason: d.variation_reason || "",
-      variations_count: Array.isArray(d.answer_variations) ? d.answer_variations.length : 0,
-      ask_count: Number(d.ask_count || 1),
-      updated_at: d.updated_at ? new Date(d.updated_at).toISOString() : null,
-    }));
+    const items = await listChatSessions(db, { userId: user.id, language, limit });
     return res.json({ items });
   } catch (err) {
     return res.status(500).json({ error: `Voice history error: ${err?.message || err}` });
@@ -227,6 +228,39 @@ async function handleVoiceHistory(req, res) {
 
 app.get("/api/voice/history", handleVoiceHistory);
 app.delete("/api/voice/history", handleVoiceHistory);
+
+app.get("/api/voice/sessions/:sessionId", async (req, res) => {
+  try {
+    const userIdParam = String(req.query?.user_id || "").trim();
+    const { user, db } = await resolveUser(req, userIdParam ? { user_id: userIdParam } : {});
+    if (!user) return res.status(401).json({ error: "Authentication required." });
+
+    const session = await getChatSession(db, {
+      userId: user.id,
+      sessionId: req.params.sessionId,
+    });
+    if (!session) return res.status(404).json({ error: "Consultation session not found." });
+    return res.json({ session });
+  } catch (err) {
+    return res.status(500).json({ error: `Voice session error: ${err?.message || err}` });
+  }
+});
+
+app.delete("/api/voice/sessions/:sessionId", async (req, res) => {
+  try {
+    const userIdParam = String(req.query?.user_id || "").trim();
+    const { user, db } = await resolveUser(req, userIdParam ? { user_id: userIdParam } : {});
+    if (!user) return res.status(401).json({ error: "Authentication required." });
+
+    const deleted = await deleteChatSession(db, {
+      userId: user.id,
+      sessionId: req.params.sessionId,
+    });
+    return res.json({ status: deleted ? "deleted" : "not_found" });
+  } catch (err) {
+    return res.status(500).json({ error: `Voice session delete error: ${err?.message || err}` });
+  }
+});
 
 app.post("/api/voice/tts", async (req, res) => {
   const text = String(req.body?.text ?? "").trim();

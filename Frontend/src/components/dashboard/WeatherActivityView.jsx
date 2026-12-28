@@ -161,8 +161,15 @@ export default function WeatherActivityView({
     <div className="space-y-6">
       {/* Header Row */}
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-          {greeting}, <span className="text-emerald">{farmerName}</span>
+        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          <img
+            src="/weather-tasks-logo.png"
+            alt="Weather & Tasks logo"
+            className="size-10 shrink-0 rounded-xl border border-ink/10 bg-white object-contain p-1 shadow-xs"
+          />
+          <span>
+            {greeting}, <span className="text-emerald">{farmerName}</span>
+          </span>
         </h1>
       </header>
 
@@ -237,8 +244,12 @@ export default function WeatherActivityView({
                   {weather?.condition || "Fetching current atmospheric conditions..."}
                 </p>
               </div>
-              <div className="grid size-16 place-items-center rounded-2xl border border-mint/20 bg-mint/10 text-mint">
-                <WeatherIcon condition={weather?.condition} className="size-9" />
+              <div className="grid size-16 shrink-0 place-items-center rounded-2xl border border-cream/20 bg-white/95 p-1.5 shadow-sm">
+                <img
+                  src="/weather-tasks-logo.png"
+                  alt={weather?.condition || "Live Weather"}
+                  className="size-full object-contain"
+                />
               </div>
             </div>
 
@@ -334,7 +345,7 @@ export default function WeatherActivityView({
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald/25 bg-sage/50 px-4 py-2.5 text-xs font-semibold text-emerald transition-colors hover:bg-emerald hover:text-cream"
           >
             <img
-              src="/fish-doctor-logo.jpg"
+              src="/fish-doctor-logo.png"
               alt=""
               className="size-5 rounded-md bg-white object-contain p-0.5"
             />

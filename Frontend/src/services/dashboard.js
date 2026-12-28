@@ -64,10 +64,17 @@ export async function deleteActivity(activityId) {
   });
 }
 
-export async function askVoiceAssistant({ question, language, weather, history }) {
+export async function askVoiceAssistant({ question, language, weather, history, image, session_id }) {
   return apiRequest("/api/voice/ask/", {
     method: "POST",
-    body: { question, language, weather, history },
+    body: {
+      question: question || "",
+      language,
+      weather,
+      history,
+      ...(session_id ? { session_id } : {}),
+      ...(image ? { image } : {}),
+    },
   });
 }
 
@@ -75,6 +82,17 @@ export async function fetchVoiceHistory({ language = "all", limit = 30 } = {}) {
   const params = new URLSearchParams({ language, limit: String(limit) });
   const data = await apiRequest(`/api/voice/history/?${params.toString()}`);
   return data.items || [];
+}
+
+export async function fetchVoiceSession(sessionId) {
+  const data = await apiRequest(`/api/voice/sessions/${encodeURIComponent(sessionId)}/`);
+  return data.session;
+}
+
+export async function deleteVoiceSession(sessionId) {
+  return apiRequest(`/api/voice/sessions/${encodeURIComponent(sessionId)}/`, {
+    method: "DELETE",
+  });
 }
 
 export async function clearVoiceHistory() {

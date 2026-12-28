@@ -122,8 +122,13 @@ export default function SellerDashboardView({ user, onUnauthorized }) {
             <Truck className="size-3.5" aria-hidden="true" />
             Seller Console & Live Tracking
           </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-            My Fish Sales & Tracking
+          <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+            <img
+              src="/fish-market-logo.png"
+              alt="Fish Market logo"
+              className="size-11 shrink-0 rounded-xl border border-ink/10 bg-white object-contain p-1 shadow-xs"
+            />
+            <span>My Fish Sales & Tracking</span>
           </h1>
           <p className="mt-1 text-sm text-ink/60">
             Control stock, confirm buyer orders, add delivery/driver details, and update live tracking stages.
