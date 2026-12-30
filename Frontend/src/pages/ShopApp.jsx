@@ -12,7 +12,9 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mail,
   MapPin,
+  MessageCircle,
   Minus,
   Package,
   Phone,
@@ -142,7 +144,7 @@ function initBuyerLocation(user) {
 
 export default function ShopApp() {
   const { user, signOut } = useAuth();
-  const { showToast, checkForAppUpdate, updateAvailable, applyAppUpdate } = useUI();
+  const { showToast, openChat, checkForAppUpdate, updateAvailable, applyAppUpdate } = useUI();
   const navigate = useNavigate();
 
   const [activeView, setActiveView] = useState(() => {
@@ -403,7 +405,7 @@ export default function ShopApp() {
   const activeSlide = HERO_SLIDES[slideIdx];
 
   return (
-    <div className="min-h-dvh bg-cream pb-20 text-ink md:pb-10">
+    <div className="flex min-h-dvh flex-col bg-cream pb-16 text-ink md:pb-0">
       {/* ── Top Utility Bar (matches reference top strip) ─────── */}
       <div className="bg-ink text-cream">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-1.5 text-[11px] sm:px-6">
@@ -635,7 +637,7 @@ export default function ShopApp() {
       </header>
 
       {/* ── MAIN CONTENT ──────────────────────────────────────── */}
-      <main className="mx-auto max-w-7xl space-y-8 px-4 pt-4 sm:px-6 sm:pt-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 pt-4 pb-12 sm:px-6 sm:pt-6">
         {activeView === "orders" ? (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1133,6 +1135,212 @@ export default function ShopApp() {
           </>
         )}
       </main>
+
+      {/* ── Buyer-Only App Footer ─────────────────────────────── */}
+      <footer className="relative overflow-hidden bg-ink text-cream">
+        <div className="grid-lines absolute inset-0 opacity-30" aria-hidden="true" />
+        <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-12">
+          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/kbtech-icon-192.png"
+                  alt="KBTech"
+                  className="size-10 rounded-xl border border-cream/15 bg-white object-cover"
+                />
+                <div>
+                  <p className="text-base font-bold tracking-tight text-cream">KBTech</p>
+                  <p className="font-mono text-[10px] tracking-[0.16em] text-mint uppercase">
+                    Kanan Biotech Pvt. Ltd.
+                  </p>
+                </div>
+              </div>
+              <p className="mt-4 max-w-sm text-xs leading-relaxed text-cream/65">
+                Buy fresh fish, fingerlings, feed, and aquaculture supplies directly from verified
+                nearby farms with instant WhatsApp, SMS, and Call support.
+              </p>
+              <a
+                href="mailto:info@kananbiotech.com"
+                className="mt-4 inline-flex items-center gap-2 rounded-full border border-cream/15 py-1.5 pr-4 pl-2 text-xs text-cream/85 transition-colors hover:border-mint hover:text-mint"
+              >
+                <span className="grid size-7 place-items-center rounded-full bg-mint text-ink">
+                  <Mail className="size-3.5" aria-hidden="true" />
+                </span>
+                info@kananbiotech.com
+              </a>
+            </div>
+
+            <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:col-span-7">
+              <div>
+                <h3 className="font-mono text-[10px] tracking-[0.2em] text-cream/45 uppercase">
+                  Shop
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-xs">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView("home");
+                        setCategory("All");
+                        setAppliedQuery("");
+                        setSearchInput("");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="text-cream/75 hover:text-mint"
+                    >
+                      Home Store
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView("home");
+                        window.setTimeout(() => {
+                          categoriesRef.current?.scrollIntoView({ behavior: "smooth" });
+                        }, 60);
+                      }}
+                      className="text-cream/75 hover:text-mint"
+                    >
+                      Categories
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView("wishlist");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="text-cream/75 hover:text-mint"
+                    >
+                      Saved Items
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView("orders");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="text-cream/75 hover:text-mint"
+                    >
+                      My Orders
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="font-mono text-[10px] tracking-[0.2em] text-cream/45 uppercase">
+                  Account
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-xs">
+                  {user ? (
+                    <>
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveView("account");
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="text-cream/75 hover:text-mint"
+                        >
+                          My Profile
+                        </button>
+                      </li>
+                      <li>
+                        <Link to="/setup-location" className="text-cream/75 hover:text-mint">
+                          Delivery Location
+                        </Link>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            signOut();
+                            showToast("Signed out successfully.", {
+                              title: "Account",
+                              type: "info",
+                            });
+                          }}
+                          className="text-cream/75 hover:text-mint"
+                        >
+                          Sign Out
+                        </button>
+                      </li>
+                    </>
+                  ) : (
+                    <>
+                      <li>
+                        <Link
+                          to="/login"
+                          state={{ from: "/app" }}
+                          className="text-cream/75 hover:text-mint"
+                        >
+                          Sign In
+                        </Link>
+                      </li>
+                      <li>
+                        <Link
+                          to="/register"
+                          state={{ from: "/app" }}
+                          className="text-cream/75 hover:text-mint"
+                        >
+                          Create Account
+                        </Link>
+                      </li>
+                    </>
+                  )}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={updateAvailable ? applyAppUpdate : checkForAppUpdate}
+                      className="text-cream/75 hover:text-mint"
+                    >
+                      {updateAvailable ? "Update App Now" : "Check Updates"}
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="col-span-2 sm:col-span-1">
+                <h3 className="font-mono text-[10px] tracking-[0.2em] text-cream/45 uppercase">
+                  Support
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-xs">
+                  <li>
+                    <a
+                      href="tel:+919547899170"
+                      className="inline-flex items-center gap-1.5 text-cream/75 hover:text-mint"
+                    >
+                      <Phone className="size-3.5 text-mint" aria-hidden="true" />
+                      +91 95478 99170
+                    </a>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => openChat()}
+                      className="inline-flex items-center gap-1.5 text-cream/75 hover:text-mint"
+                    >
+                      <MessageCircle className="size-3.5 text-mint" aria-hidden="true" />
+                      Chat Assistant
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-col justify-between gap-2 border-t border-cream/10 pt-5 font-mono text-[10px] tracking-wider text-cream/45 uppercase sm:flex-row">
+            <p>© {new Date().getFullYear()} Kanan Biotech Pvt. Ltd. · All rights reserved.</p>
+            <p>KBTech Fresh Fish Store</p>
+          </div>
+        </div>
+      </footer>
 
       {/* ── Slide-Over Cart Drawer ────────────────────────────── */}
       {cartOpen && (

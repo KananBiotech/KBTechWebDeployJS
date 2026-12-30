@@ -80,6 +80,32 @@ export function UIProvider({ children }) {
     };
   }, []);
 
+  const openChat = useCallback((draft = "") => {
+    setChatDraft(draft);
+    setChatOpen(true);
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((message, options = {}) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    const id = Date.now();
+    const { title = "Notification", type = "success", duration = 6500 } = options;
+    setToast({ id, title, message, type });
+    toastTimer.current = setTimeout(() => {
+      setToast((current) => (current?.id === id ? null : current));
+      toastTimer.current = null;
+    }, duration);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
   const checkForAppUpdate = useCallback(async () => {
     try {
       const reg = window.__kbtechSwReg || (await navigator.serviceWorker?.getRegistration?.());
@@ -134,32 +160,6 @@ export function UIProvider({ children }) {
     }
     return choice || { outcome: "dismissed" };
   }, [deferredInstallPrompt]);
-
-  const openChat = useCallback((draft = "") => {
-    setChatDraft(draft);
-    setChatOpen(true);
-  }, []);
-
-  const dismissToast = useCallback(() => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = null;
-    setToast(null);
-  }, []);
-
-  const showToast = useCallback((message, options = {}) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    const id = Date.now();
-    const { title = "Notification", type = "success", duration = 6500 } = options;
-    setToast({ id, title, message, type });
-    toastTimer.current = setTimeout(() => {
-      setToast((current) => (current?.id === id ? null : current));
-      toastTimer.current = null;
-    }, duration);
-  }, []);
-
-  useEffect(() => () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-  }, []);
 
   const value = useMemo(
     () => ({

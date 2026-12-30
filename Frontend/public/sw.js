@@ -1,4 +1,4 @@
-const APP_VERSION = "2026.12.30.3";
+const APP_VERSION = "2026.12.30.4";
 const CACHE_NAME = `kbtech-app-shell-${APP_VERSION}`;
 const APP_SHELL = [
   "/",
@@ -17,8 +17,6 @@ self.addEventListener("install", (event) => {
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL).catch(() => {}))
       .then(() => {
-        // Keep waiting if an older worker already controls clients so the UI can show "Update Now",
-        // or activate immediately on first-ever install.
         if (!self.registration.active) {
           return self.skipWaiting();
         }
@@ -55,6 +53,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Never intercept Vite dev server module/HMR requests
+  if (
+    url.pathname.startsWith("/@") ||
+    url.pathname.startsWith("/src/") ||
+    url.pathname.startsWith("/node_modules/") ||
+    url.search.includes("v=") ||
+    url.search.includes("t=")
+  ) {
+    return;
+  }
+
   // Never serve stale sw.js or manifest.webmanifest from cache
   if (url.pathname === "/sw.js" || url.pathname === "/manifest.webmanifest") {
     event.respondWith(fetch(req, { cache: "no-store" }).catch(() => caches.match(req)));
@@ -75,17 +84,22 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets: cache first with network fallback
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
-        if (res && res.ok && res.type === "basic") {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
-        }
-        return res;
-      });
-    }),
-  );
+  // Only cache-first immutable built assets & icons; everything else network-first
+  if (
+    url.pathname.startsWith("/assets/") ||
+    /\.(png|jpg|jpeg|svg|ico|webp|woff2?)$/i.test(url.pathname)
+  ) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok && res.type === "basic") {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return res;
+        });
+      }),
+    );
+  }
 });
