@@ -606,7 +606,7 @@ export default function ShopApp() {
                   }`}
                 >
                   <User className="size-4.5 shrink-0" aria-hidden="true" />
-                  <span className="max-w-[82px] truncate sm:max-w-[150px]">
+                  <span className="hidden max-w-[150px] truncate sm:inline">
                     {user.name || user.email?.split("@")[0] || "Account"}
                   </span>
                   <ChevronDown
