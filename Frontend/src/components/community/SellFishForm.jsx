@@ -425,17 +425,26 @@ export default function SellFishForm({ user, onCreated }) {
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-ink/75">
-                  Min Order
+                  Min Order ({form.unit})
                 </label>
                 <input
                   type="number"
                   min="1"
                   step="any"
-                  placeholder="5"
+                  placeholder="1"
                   value={form.min_order}
                   onChange={set("min_order")}
                   className="h-11 w-full rounded-xl border border-ink/15 bg-white px-3 text-sm outline-none focus:border-emerald"
                 />
+                <p className="mt-1 text-[10px] leading-tight text-ink/50">
+                  Smallest qty a buyer can order (keep 1 to allow any qty).
+                </p>
+                {Number(form.quantity) > 1 &&
+                  Number(form.min_order) >= Number(form.quantity) && (
+                    <p className="mt-1 text-[10px] leading-tight font-semibold text-amber-700">
+                      Note: Buyers must purchase all {form.quantity} {form.unit} at once.
+                    </p>
+                  )}
               </div>
             </div>
 

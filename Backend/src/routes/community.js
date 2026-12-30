@@ -851,6 +851,10 @@ router.patch("/listings/:id", async (req, res) => {
       const q = Number.parseFloat(body.quantity);
       if (Number.isFinite(q) && q >= 0) updates.quantity = Math.round(q * 100) / 100;
     }
+    if (body.min_order !== undefined) {
+      const m = Number.parseFloat(body.min_order);
+      if (Number.isFinite(m) && m > 0) updates.min_order = Math.round(m * 100) / 100;
+    }
     if (typeof body.description === "string") {
       updates.description = body.description.trim().slice(0, 1500);
     }

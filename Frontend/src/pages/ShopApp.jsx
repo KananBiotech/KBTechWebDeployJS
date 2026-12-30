@@ -179,6 +179,10 @@ export default function ShopApp() {
   // Data
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [productsLoaded, setProductsLoaded] = useState(false);
+  const [assetsReady, setAssetsReady] = useState(false);
+  const [minLoaderDone, setMinLoaderDone] = useState(false);
+  const [loaderUnmounted, setLoaderUnmounted] = useState(false);
   const [error, setError] = useState("");
   const [buyerOrders, setBuyerOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -248,6 +252,55 @@ export default function ShopApp() {
     return () => window.clearInterval(timer);
   }, [sliderPaused]);
 
+  // Preload initial hero banner photos & category icons so the storefront reveals cleanly all at once
+  useEffect(() => {
+    let cancelled = false;
+    const urls = [
+      HERO_SLIDES[0].bgImage,
+      ...HERO_SLIDES[0].diamonds,
+      "/kbtech-icon-192.png",
+      ...APP_CATEGORIES.map((c) => c.image).filter(Boolean),
+    ];
+    const safety = window.setTimeout(() => {
+      if (!cancelled) setAssetsReady(true);
+    }, 3500);
+
+    Promise.all(
+      urls.map(
+        (src) =>
+          new Promise((resolve) => {
+            const img = new Image();
+            img.onload = resolve;
+            img.onerror = resolve;
+            img.src = src;
+          }),
+      ),
+    ).then(() => {
+      window.clearTimeout(safety);
+      if (!cancelled) setAssetsReady(true);
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safety);
+    };
+  }, []);
+
+  // Ensure the animated loader plays smoothly for at least ~1.2s on app launch
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMinLoaderDone(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const initialReady = productsLoaded && assetsReady && minLoaderDone;
+
+  // Fade out cleanly, then unmount loader video to save phone battery/memory
+  useEffect(() => {
+    if (!initialReady) return;
+    const timer = window.setTimeout(() => setLoaderUnmounted(true), 380);
+    return () => window.clearTimeout(timer);
+  }, [initialReady]);
+
   const loadProducts = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -268,6 +321,7 @@ export default function ShopApp() {
       setError(err.message || "Unable to load products right now.");
     } finally {
       setLoading(false);
+      setProductsLoaded(true);
     }
   }, [appliedQuery, buyerLoc, category, sort]);
 
@@ -501,6 +555,36 @@ export default function ShopApp() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-cream pb-16 text-ink md:pb-0">
+      {/* ── Biblo-style blurred backdrop video loading overlay ── */}
+      {!loaderUnmounted && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Connecting to KBTech Store"
+          className={`fixed inset-0 z-[100] flex items-center justify-center bg-cream/45 px-5 backdrop-blur-md transition-opacity duration-300 ${
+            initialReady ? "pointer-events-none opacity-0" : "opacity-100"
+          }`}
+        >
+          <div className="w-full max-w-[340px] rounded-[28px] border border-ink/8 bg-white px-8 py-7 text-center shadow-[0_30px_90px_-24px_rgba(7,17,14,0.35)]">
+            <div className="mx-auto flex size-32 items-center justify-center overflow-hidden rounded-2xl bg-white sm:size-36">
+              <video
+                src="/kbtech-loader.mp4"
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+                aria-hidden="true"
+                className="size-full object-contain"
+              />
+            </div>
+            <p className="mt-3 text-xs font-medium tracking-wide text-ink/60">
+              Connecting...
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* ── Top Utility Bar (matches reference top strip) ─────── */}
       <div className="bg-ink text-cream">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-1.5 text-[11px] sm:px-6">
