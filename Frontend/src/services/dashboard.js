@@ -1,6 +1,6 @@
-import { apiRequest } from "../Actions/api.js";
+import { apiRequest, getApiBaseUrl } from "../Actions/api.js";
 
-const API_URL = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+const API_URL = getApiBaseUrl();
 
 export async function fetchWeather({ city, lat, lon } = {}) {
   const params = new URLSearchParams();

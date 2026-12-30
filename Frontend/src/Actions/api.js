@@ -1,14 +1,29 @@
-const getBaseUrl = () => {
+export const getApiBaseUrl = () => {
+  let envUrl = '';
   try {
-    const envUrl = import.meta.env.VITE_API_BASE_URL;
-    if (envUrl) return envUrl.replace(/\/$/, '');
+    envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
   } catch (e) {
     console.warn('VITE_API_BASE_URL not found');
   }
-  return 'http://localhost:8000';
+
+  const isLocalEnv =
+    !envUrl || /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(envUrl);
+
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname || '';
+    const isLocalBrowser = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    // When accessed from a phone over LAN IP or HTTPS tunnel while VITE_API_BASE_URL
+    // points at localhost, use same-origin relative URLs so Vite dev proxy handles /api/*
+    // with zero CORS, connection-refused, or mixed-content errors.
+    if (isLocalEnv && !isLocalBrowser) {
+      return '';
+    }
+  }
+
+  return envUrl || 'http://localhost:8000';
 };
 
-const BASE_URL = getBaseUrl();
+const BASE_URL = getApiBaseUrl();
 
 export const saveTokens = (data, remember = true) => {
   const payload = data?.data || data?.result || data?.tokens || data || {};

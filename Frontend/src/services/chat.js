@@ -1,4 +1,6 @@
-const API_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
+import { getApiBaseUrl } from "../Actions/api.js";
+
+const API_URL = getApiBaseUrl();
 const GUEST_ID_KEY = "kbtech-guest-id";
 
 export function getGuestId() {

@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { LANGUAGES, TRANSLATIONS } from "../i18n/translations.js";
 import { useAuth } from "./AuthContext.jsx";
+import { getApiBaseUrl } from "../Actions/api.js";
 
-const API_URL = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+const API_URL = getApiBaseUrl();
 const LANG_KEY = "kbtech-language";
 const VISITOR_KEY = "kbtech-visitor-id";
 

@@ -43,6 +43,17 @@ export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ""));
   return {
     plugins: [react(), tailwindcss(), devApiRoutes()],
-    server: { allowedHosts: true },
+    server: {
+      host: true,
+      allowedHosts: true,
+      proxy: {
+        "/api/auth": { target: "http://127.0.0.1:8000", changeOrigin: true },
+        "/api/ai": { target: "http://127.0.0.1:8000", changeOrigin: true },
+        "/api/dashboard": { target: "http://127.0.0.1:8000", changeOrigin: true },
+        "/api/voice": { target: "http://127.0.0.1:8000", changeOrigin: true },
+        "/api/community": { target: "http://127.0.0.1:8000", changeOrigin: true },
+        "/api/contact": { target: "http://127.0.0.1:8000", changeOrigin: true },
+      },
+    },
   };
 });

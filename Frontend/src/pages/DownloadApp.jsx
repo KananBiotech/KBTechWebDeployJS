@@ -46,6 +46,11 @@ const FEATURES = [
 export default function DownloadApp() {
   const { canInstallApp, isAppInstalled, isIos, promptInstallApp, showToast } = useUI();
   const guideRef = useRef(null);
+  const isInsecureLan =
+    typeof window !== "undefined" &&
+    window.location.protocol === "http:" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1";
 
   const handleInstallClick = async () => {
     if (isAppInstalled) {
@@ -207,6 +212,20 @@ export default function DownloadApp() {
               Choose your device below to install KBTech and open the Buy &amp; Sell Fish marketplace directly as an app.
             </p>
           </div>
+
+          {isInsecureLan && (
+            <div className="mt-6 rounded-2xl border border-amber/45 bg-amber/15 p-4 text-xs leading-relaxed text-amber-950">
+              <p className="font-bold">HTTPS required for one-click phone app install</p>
+              <p className="mt-1">
+                You are currently opening this page over plain HTTP (
+                <code className="rounded bg-white/70 px-1">{window.location.origin}</code>). The web
+                marketplace works now, but Android Chrome &amp; iPhone Safari require{" "}
+                <strong>HTTPS</strong> (e.g. your deployed Vercel URL or an HTTPS tunnel) to
+                install KBTech as a standalone app icon. Note: <strong>KBTech.exe</strong> is for
+                Windows laptops only—phones cannot run <code>.exe</code> files.
+              </p>
+            </div>
+          )}
 
           <div className="mt-8 grid gap-5 md:grid-cols-3">
             {/* Android */}
