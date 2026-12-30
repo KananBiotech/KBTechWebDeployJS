@@ -206,7 +206,7 @@ export function UIProvider({ children }) {
         <div
           role="status"
           aria-live="polite"
-          className="pop-in fixed top-4 right-4 left-4 z-[115] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-mint/30 bg-ink px-4 py-3 text-cream shadow-2xl md:top-auto md:right-6 md:bottom-6 md:left-auto"
+          className="pop-in fixed right-4 bottom-20 left-4 z-[115] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-mint/30 bg-ink px-4 py-3 text-cream shadow-2xl md:right-6 md:bottom-6 md:left-auto"
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-mint/15 text-mint">
             <RefreshCw className={`size-4 ${updatingApp ? "animate-spin" : ""}`} aria-hidden="true" />

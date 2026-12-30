@@ -728,32 +728,32 @@ export default function ShopApp() {
             className={`absolute inset-0 bg-gradient-to-r ${activeSlide.overlay} transition-all duration-700`}
           />
 
-          <div className="relative mx-auto flex min-h-[290px] max-w-7xl flex-col justify-center gap-8 px-12 py-10 sm:min-h-[340px] sm:px-14 md:flex-row md:items-center md:justify-between lg:min-h-[420px] lg:px-16">
+          <div className="relative mx-auto flex min-h-[340px] max-w-7xl flex-col items-center justify-center gap-6 px-10 pt-8 pb-16 sm:min-h-[380px] sm:px-14 md:flex-row md:items-center md:justify-between md:gap-8 md:py-10 lg:min-h-[420px] lg:px-16">
             {/* Left headline block */}
-            <div className="max-w-xl text-left">
-              <h1 className="text-[clamp(1.75rem,3.6vw,3.1rem)] leading-[1.08] font-bold tracking-tight text-[#fde047] drop-shadow-sm">
+            <div className="max-w-xl text-center md:text-left">
+              <h1 className="text-[clamp(1.65rem,4vw,3.1rem)] leading-[1.08] font-bold tracking-tight text-[#fde047] drop-shadow-sm">
                 {activeSlide.title}
               </h1>
-              <p className="mt-2.5 text-base font-medium leading-snug text-white/95 drop-shadow-sm sm:text-xl">
+              <p className="mx-auto mt-2.5 max-w-md text-sm font-medium leading-snug text-white/95 drop-shadow-sm sm:text-lg md:mx-0 md:max-w-xl md:text-xl">
                 {activeSlide.subtitle}
               </p>
               <button
                 type="button"
                 onClick={() => handleCategorySelect(activeSlide.category)}
-                className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-mint px-5 text-xs font-bold text-ink shadow-lg transition-colors hover:bg-white sm:h-11 sm:px-6 sm:text-sm"
+                className="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-mint px-5 text-xs font-bold text-ink shadow-lg transition-colors hover:bg-white sm:mt-5 sm:h-11 sm:px-6 sm:text-sm"
               >
                 {activeSlide.cta}
                 <ChevronRight className="size-4" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Right rotated diamond photo collage (mirrors NFDP PC hero layout) */}
+            {/* Rotated diamond photo collage — shown on BOTH mobile & desktop! */}
             <div
               aria-hidden="true"
-              className="relative hidden h-[300px] w-[420px] shrink-0 md:block lg:h-[340px] lg:w-[490px]"
+              className="relative h-[185px] w-[265px] shrink-0 sm:h-[225px] sm:w-[320px] md:h-[300px] md:w-[420px] lg:h-[340px] lg:w-[490px]"
             >
               {/* Large center-left diamond */}
-              <div className="absolute top-1/2 left-6 size-48 -translate-y-1/2 rotate-45 overflow-hidden rounded-[28px] border-[5px] border-white/95 bg-white shadow-[0_24px_50px_-18px_rgba(0,0,0,0.65)] lg:size-56">
+              <div className="absolute top-1/2 left-4 size-28 -translate-y-1/2 rotate-45 overflow-hidden rounded-[20px] border-[4px] border-white/95 bg-white shadow-[0_20px_44px_-16px_rgba(0,0,0,0.65)] sm:left-5 sm:size-36 sm:rounded-[24px] md:left-6 md:size-48 md:rounded-[28px] md:border-[5px] lg:size-56">
                 <img
                   src={activeSlide.diamonds[0]}
                   alt=""
@@ -762,7 +762,7 @@ export default function ShopApp() {
               </div>
 
               {/* Top-right diamond */}
-              <div className="absolute top-2 right-12 size-28 rotate-45 overflow-hidden rounded-[20px] border-[4px] border-white/95 bg-white shadow-[0_18px_40px_-15px_rgba(0,0,0,0.6)] lg:size-34">
+              <div className="absolute top-1 right-6 size-18 rotate-45 overflow-hidden rounded-[14px] border-[3px] border-white/95 bg-white shadow-[0_14px_32px_-12px_rgba(0,0,0,0.6)] sm:top-2 sm:right-8 sm:size-22 sm:rounded-[16px] md:right-12 md:size-28 md:rounded-[20px] md:border-[4px] lg:size-34">
                 <img
                   src={activeSlide.diamonds[1]}
                   alt=""
@@ -771,7 +771,7 @@ export default function ShopApp() {
               </div>
 
               {/* Bottom-right diamond */}
-              <div className="absolute right-8 bottom-1 size-30 rotate-45 overflow-hidden rounded-[22px] border-[4px] border-white/95 bg-white shadow-[0_18px_40px_-15px_rgba(0,0,0,0.6)] lg:size-36">
+              <div className="absolute right-4 bottom-1 size-19 rotate-45 overflow-hidden rounded-[15px] border-[3px] border-white/95 bg-white shadow-[0_14px_32px_-12px_rgba(0,0,0,0.6)] sm:right-6 sm:size-24 sm:rounded-[18px] md:right-8 md:size-30 md:rounded-[22px] md:border-[4px] lg:size-36">
                 <img
                   src={activeSlide.diamonds[2]}
                   alt=""
@@ -1044,7 +1044,7 @@ export default function ShopApp() {
                 <h2 className="text-center text-xl font-bold tracking-tight text-ink sm:text-2xl">
                   Explore Our Categories
                 </h2>
-                <div className="flex gap-4 overflow-x-auto pb-2 sm:justify-center">
+                <div className="flex gap-3 overflow-x-auto px-1 pb-2 scroll-pl-1 [scrollbar-width:none] sm:gap-4 lg:justify-center [&::-webkit-scrollbar]:hidden">
                   {/* Dedicated KBTech AI Assistant Button */}
                   <button
                     type="button"
@@ -1053,7 +1053,7 @@ export default function ShopApp() {
                     className="group flex shrink-0 flex-col items-center gap-2"
                   >
                     <span className="relative">
-                      <span className="grid size-18 place-items-center overflow-hidden rounded-full border-2 border-emerald bg-white p-2 shadow-[0_12px_28px_-14px_rgba(11,122,83,0.65)] ring-4 ring-mint/35 transition-transform group-hover:scale-105 sm:size-20">
+                      <span className="grid size-16 place-items-center overflow-hidden rounded-full border-2 border-emerald bg-white p-2 shadow-[0_12px_28px_-14px_rgba(11,122,83,0.65)] ring-4 ring-mint/35 transition-transform group-hover:scale-105 sm:size-20">
                         <img
                           src="/kbtech-icon-192.png"
                           alt="KBTech AI Assistant"
@@ -1080,7 +1080,7 @@ export default function ShopApp() {
                         className="group flex shrink-0 flex-col items-center gap-2"
                       >
                         <span
-                          className={`grid size-18 place-items-center overflow-hidden rounded-full border-2 bg-white p-2.5 shadow-sm transition-all sm:size-20 ${
+                          className={`grid size-16 place-items-center overflow-hidden rounded-full border-2 bg-white p-2.5 shadow-sm transition-all sm:size-20 ${
                             active
                               ? "border-emerald ring-4 ring-emerald/15"
                               : "border-mint/70 group-hover:border-emerald"
@@ -1126,10 +1126,12 @@ export default function ShopApp() {
                         <Icon className="size-4.5" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-ink sm:text-sm">
+                        <p className="text-xs font-bold leading-tight text-ink sm:text-sm">
                           {feat.title}
                         </p>
-                        <p className="truncate text-[11px] text-ink/55">{feat.subtitle}</p>
+                        <p className="mt-0.5 text-[11px] leading-snug text-ink/55">
+                          {feat.subtitle}
+                        </p>
                       </div>
                     </div>
                   );
@@ -1176,7 +1178,7 @@ export default function ShopApp() {
                       aria-label="Sort products"
                       value={sort}
                       onChange={(e) => setSort(e.target.value)}
-                      className="h-9 rounded-full border border-ink/15 bg-paper px-3.5 text-xs font-semibold text-ink outline-none focus:border-emerald"
+                      className="h-9 rounded-full border border-ink/15 bg-paper px-3.5 py-0 text-xs leading-normal font-semibold text-ink outline-none focus:border-emerald"
                     >
                       {SORT_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
