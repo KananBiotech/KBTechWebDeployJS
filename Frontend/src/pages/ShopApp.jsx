@@ -728,32 +728,32 @@ export default function ShopApp() {
             className={`absolute inset-0 bg-gradient-to-r ${activeSlide.overlay} transition-all duration-700`}
           />
 
-          <div className="relative mx-auto flex min-h-[340px] max-w-7xl flex-col items-center justify-center gap-6 px-10 pt-8 pb-16 sm:min-h-[380px] sm:px-14 md:flex-row md:items-center md:justify-between md:gap-8 md:py-10 lg:min-h-[420px] lg:px-16">
-            {/* Left headline block */}
-            <div className="max-w-xl text-center md:text-left">
-              <h1 className="text-[clamp(1.65rem,4vw,3.1rem)] leading-[1.08] font-bold tracking-tight text-[#fde047] drop-shadow-sm">
+          <div className="relative mx-auto flex min-h-[196px] max-w-7xl flex-row items-center justify-between gap-2 px-9 pt-6 pb-12 sm:min-h-[300px] sm:gap-6 sm:px-14 sm:py-10 md:min-h-[360px] lg:min-h-[420px] lg:gap-8 lg:px-16">
+            {/* Left headline block — always left-aligned beside collage */}
+            <div className="min-w-0 flex-1 text-left md:max-w-xl">
+              <h1 className="text-[17px] leading-[1.08] font-bold tracking-tight text-[#fde047] drop-shadow-sm min-[410px]:text-[19px] sm:text-3xl md:text-4xl lg:text-[3.05rem]">
                 {activeSlide.title}
               </h1>
-              <p className="mx-auto mt-2.5 max-w-md text-sm font-medium leading-snug text-white/95 drop-shadow-sm sm:text-lg md:mx-0 md:max-w-xl md:text-xl">
+              <p className="mt-1.5 text-[10.5px] leading-snug font-medium text-white/95 drop-shadow-sm min-[410px]:text-[11.5px] sm:mt-2.5 sm:text-base md:text-lg lg:text-xl">
                 {activeSlide.subtitle}
               </p>
               <button
                 type="button"
                 onClick={() => handleCategorySelect(activeSlide.category)}
-                className="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-mint px-5 text-xs font-bold text-ink shadow-lg transition-colors hover:bg-white sm:mt-5 sm:h-11 sm:px-6 sm:text-sm"
+                className="mt-2.5 inline-flex h-7 items-center gap-1 rounded-full bg-mint px-3 text-[10px] font-bold text-ink shadow-lg transition-colors hover:bg-white sm:mt-5 sm:h-10 sm:gap-2 sm:px-5 sm:text-xs lg:h-11 lg:px-6 lg:text-sm"
               >
                 {activeSlide.cta}
-                <ChevronRight className="size-4" aria-hidden="true" />
+                <ChevronRight className="size-3 sm:size-4" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Rotated diamond photo collage — shown on BOTH mobile & desktop! */}
+            {/* Right rotated diamond photo collage — always side-by-side on mobile & PC */}
             <div
               aria-hidden="true"
-              className="relative h-[185px] w-[265px] shrink-0 sm:h-[225px] sm:w-[320px] md:h-[300px] md:w-[420px] lg:h-[340px] lg:w-[490px]"
+              className="relative h-[130px] w-[138px] shrink-0 min-[410px]:h-[142px] min-[410px]:w-[152px] sm:h-[225px] sm:w-[290px] md:h-[300px] md:w-[410px] lg:h-[340px] lg:w-[490px]"
             >
               {/* Large center-left diamond */}
-              <div className="absolute top-1/2 left-4 size-28 -translate-y-1/2 rotate-45 overflow-hidden rounded-[20px] border-[4px] border-white/95 bg-white shadow-[0_20px_44px_-16px_rgba(0,0,0,0.65)] sm:left-5 sm:size-36 sm:rounded-[24px] md:left-6 md:size-48 md:rounded-[28px] md:border-[5px] lg:size-56">
+              <div className="absolute top-1/2 left-2.5 size-[66px] -translate-y-1/2 rotate-45 overflow-hidden rounded-[12px] border-[2.5px] border-white/95 bg-white shadow-[0_14px_30px_-12px_rgba(0,0,0,0.65)] min-[410px]:size-[74px] sm:left-4 sm:size-36 sm:rounded-[22px] sm:border-[4px] md:left-6 md:size-48 md:rounded-[28px] md:border-[5px] lg:size-56">
                 <img
                   src={activeSlide.diamonds[0]}
                   alt=""
@@ -762,7 +762,7 @@ export default function ShopApp() {
               </div>
 
               {/* Top-right diamond */}
-              <div className="absolute top-1 right-6 size-18 rotate-45 overflow-hidden rounded-[14px] border-[3px] border-white/95 bg-white shadow-[0_14px_32px_-12px_rgba(0,0,0,0.6)] sm:top-2 sm:right-8 sm:size-22 sm:rounded-[16px] md:right-12 md:size-28 md:rounded-[20px] md:border-[4px] lg:size-34">
+              <div className="absolute top-2 right-2 size-[40px] rotate-45 overflow-hidden rounded-[9px] border-[2px] border-white/95 bg-white shadow-[0_10px_22px_-10px_rgba(0,0,0,0.6)] min-[410px]:size-[44px] sm:top-2 sm:right-7 sm:size-22 sm:rounded-[16px] sm:border-[3px] md:right-12 md:size-28 md:rounded-[20px] md:border-[4px] lg:size-34">
                 <img
                   src={activeSlide.diamonds[1]}
                   alt=""
@@ -771,7 +771,7 @@ export default function ShopApp() {
               </div>
 
               {/* Bottom-right diamond */}
-              <div className="absolute right-4 bottom-1 size-19 rotate-45 overflow-hidden rounded-[15px] border-[3px] border-white/95 bg-white shadow-[0_14px_32px_-12px_rgba(0,0,0,0.6)] sm:right-6 sm:size-24 sm:rounded-[18px] md:right-8 md:size-30 md:rounded-[22px] md:border-[4px] lg:size-36">
+              <div className="absolute right-2 bottom-2 size-[42px] rotate-45 overflow-hidden rounded-[9px] border-[2px] border-white/95 bg-white shadow-[0_10px_22px_-10px_rgba(0,0,0,0.6)] min-[410px]:size-[46px] sm:right-5 sm:bottom-1 sm:size-24 sm:rounded-[18px] sm:border-[3px] md:right-8 md:size-30 md:rounded-[22px] md:border-[4px] lg:size-36">
                 <img
                   src={activeSlide.diamonds[2]}
                   alt=""
@@ -788,30 +788,30 @@ export default function ShopApp() {
             onClick={() =>
               setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
             }
-            className="absolute top-1/2 left-2.5 z-10 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65 sm:left-4 sm:size-10"
+            className="absolute top-1/2 left-1 z-10 grid size-6.5 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65 sm:left-4 sm:size-10"
           >
-            <ChevronLeft className="size-5" aria-hidden="true" />
+            <ChevronLeft className="size-4 sm:size-5" aria-hidden="true" />
           </button>
           <button
             type="button"
             aria-label="Next slide"
             onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
-            className="absolute top-1/2 right-2.5 z-10 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65 sm:right-4 sm:size-10"
+            className="absolute top-1/2 right-1 z-10 grid size-6.5 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65 sm:right-4 sm:size-10"
           >
-            <ChevronRight className="size-5" aria-hidden="true" />
+            <ChevronRight className="size-4 sm:size-5" aria-hidden="true" />
           </button>
 
           {/* Bottom centered pill dots + Pause/Play button */}
-          <div className="absolute inset-x-0 bottom-4 z-10 flex items-center justify-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1.5 backdrop-blur-xs">
+          <div className="absolute inset-x-0 bottom-2.5 z-10 flex items-center justify-center gap-1.5 sm:bottom-4 sm:gap-2">
+            <div className="flex items-center gap-1 rounded-full bg-black/40 px-2.5 py-1 backdrop-blur-xs sm:gap-1.5 sm:px-3 sm:py-1.5">
               {HERO_SLIDES.map((s, idx) => (
                 <button
                   key={s.id}
                   type="button"
                   aria-label={`Go to slide ${idx + 1}`}
                   onClick={() => setSlideIdx(idx)}
-                  className={`h-2 rounded-full transition-all ${
-                    idx === slideIdx ? "w-5 bg-white" : "w-2 bg-white/45 hover:bg-white/75"
+                  className={`h-1.5 rounded-full transition-all sm:h-2 ${
+                    idx === slideIdx ? "w-4 bg-white sm:w-5" : "w-1.5 bg-white/45 hover:bg-white/75 sm:w-2"
                   }`}
                 />
               ))}
@@ -820,12 +820,12 @@ export default function ShopApp() {
               type="button"
               aria-label={sliderPaused ? "Play slideshow" : "Pause slideshow"}
               onClick={() => setSliderPaused((p) => !p)}
-              className="grid size-8 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65"
+              className="grid size-6.5 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65 sm:size-8"
             >
               {sliderPaused ? (
-                <Play className="size-3.5 fill-current" aria-hidden="true" />
+                <Play className="size-3 fill-current sm:size-3.5" aria-hidden="true" />
               ) : (
-                <Pause className="size-3.5" aria-hidden="true" />
+                <Pause className="size-3 sm:size-3.5" aria-hidden="true" />
               )}
             </button>
           </div>
