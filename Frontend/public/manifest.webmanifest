@@ -1,15 +1,15 @@
 {
-  "id": "/",
-  "name": "KBTech — Buy & Sell Fish Marketplace",
+  "id": "/app",
+  "name": "KBTech — Buy Fresh Fish",
   "short_name": "KBTech",
-  "description": "Buy and sell fresh fish, fingerlings, feed, and aquaculture supplies directly from nearby farms on KBTech.",
-  "start_url": "/community",
+  "description": "Shop fresh fish, fingerlings, feed, and aquaculture supplies directly from verified farms on KBTech.",
+  "start_url": "/app?mode=app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "theme_color": "#07110e",
-  "background_color": "#07110e",
-  "categories": ["shopping", "business", "food"],
+  "background_color": "#f6f5f0",
+  "categories": ["shopping", "food"],
   "icons": [
     {
       "src": "/kbtech-icon-192.png",
@@ -38,24 +38,24 @@
   ],
   "shortcuts": [
     {
-      "name": "Buy & Sell Fish",
-      "short_name": "Market",
-      "description": "Browse nearby fresh fish listings and order directly.",
-      "url": "/community",
+      "name": "Shop Fish",
+      "short_name": "Shop",
+      "description": "Browse and buy fresh fish directly from nearby farms.",
+      "url": "/app?mode=app",
       "icons": [{ "src": "/kbtech-icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "My Orders",
       "short_name": "Orders",
-      "description": "Track your fish orders and connect with sellers.",
-      "url": "/community?tab=orders",
+      "description": "Track your orders and connect with sellers.",
+      "url": "/app?mode=app&tab=orders",
       "icons": [{ "src": "/kbtech-icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Farm Management",
-      "short_name": "Farm",
-      "description": "Feed calculation, pond health, fish doctor & sales.",
-      "url": "/dashboard/farm",
+      "name": "Saved Items",
+      "short_name": "Saved",
+      "description": "View your saved fish products.",
+      "url": "/app?mode=app&tab=wishlist",
       "icons": [{ "src": "/kbtech-icon-192.png", "sizes": "192x192" }]
     }
   ]

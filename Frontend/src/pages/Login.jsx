@@ -12,7 +12,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
   const { signIn } = useAuth();
-  const { showToast } = useUI();
+  const { showToast, isAppMode } = useUI();
   const { language } = useLanguage();
   const txt = (PAGE_TEXT[language] || PAGE_TEXT.en).auth;
   const navigate = useNavigate();
@@ -38,7 +38,7 @@ export default function Login() {
     try {
       const currentUser = await signIn({ email: form.email.trim(), password: form.password, remember: form.remember });
       showToast(`Welcome back, ${currentUser.name || currentUser.email || "to KBTech"}.`, { title: "Login successful" });
-      navigate(location.state?.from || "/dashboard", { replace: true });
+      navigate(location.state?.from || (isAppMode ? "/app" : "/dashboard"), { replace: true });
     } catch (err) {
       setStatus({ loading: false, message: err.message });
     }

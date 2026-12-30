@@ -14,6 +14,7 @@ import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Login from "./pages/Login.jsx";
 import LocationSetup from "./pages/LocationSetup.jsx";
 import Register from "./pages/Register.jsx";
+import ShopApp from "./pages/ShopApp.jsx";
 import Workspace from "./pages/Workspace.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
@@ -21,8 +22,50 @@ import { LanguageProvider } from "./context/LanguageContext.jsx";
 import { UIProvider } from "./context/UIContext.jsx";
 
 if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        // Expose registration so UIContext / "Check for Updates" can trigger reg.update()
+        window.__kbtechSwReg = reg;
+
+        const notifyUpdate = () => {
+          window.dispatchEvent(new CustomEvent("kbtech:update-available", { detail: reg }));
+        };
+
+        // Already waiting from an earlier visit
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          notifyUpdate();
+        }
+
+        // Detect newly downloaded updates
+        reg.addEventListener("updatefound", () => {
+          const nextWorker = reg.installing;
+          if (!nextWorker) return;
+          nextWorker.addEventListener("statechange", () => {
+            if (nextWorker.state === "installed" && navigator.serviceWorker.controller) {
+              notifyUpdate();
+            }
+          });
+        });
+
+        // Automatically check for updates when user returns to the app or reconnects
+        const checkUpdate = () => reg.update().catch(() => {});
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") checkUpdate();
+        });
+        window.addEventListener("online", checkUpdate);
+        window.setInterval(checkUpdate, 15 * 60 * 1000);
+        checkUpdate();
+      })
+      .catch(() => {});
   });
 }
 
@@ -37,6 +80,7 @@ createRoot(document.getElementById("root")).render(
               <Route index element={<App />} />
               <Route path="about" element={<About />} />
               <Route path="community" element={<Community />} />
+              <Route path="app" element={<ShopApp />} />
               <Route path="download" element={<DownloadApp />} />
               <Route path="contact" element={<Contact />} />
               <Route path="faqs" element={<FAQs />} />

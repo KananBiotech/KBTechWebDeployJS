@@ -9,7 +9,7 @@ import { reverseGeocode, saveUserLocation } from "../services/dashboard.js";
 
 export default function LocationSetup() {
   const { user, updateUser } = useAuth();
-  const { showToast } = useUI();
+  const { showToast, isAppMode } = useUI();
   const navigate = useNavigate();
 
   const saved = user?.location || {};
@@ -110,7 +110,7 @@ export default function LocationSetup() {
       });
       if (res.user) updateUser(res.user);
       showToast("Your default farm location has been saved.", { title: "Location saved" });
-      navigate("/dashboard", { replace: true });
+      navigate(isAppMode ? "/app" : "/dashboard", { replace: true });
     } catch (err) {
       setError(err.message || "Could not save your location. Please try again.");
     } finally {
@@ -225,7 +225,7 @@ export default function LocationSetup() {
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
             <>
-              Save &amp; open dashboard
+              {isAppMode ? "Save & start shopping" : "Save & open dashboard"}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </>
           )}
@@ -233,7 +233,7 @@ export default function LocationSetup() {
 
         <div className="pt-1 text-center">
           <Link
-            to="/dashboard"
+            to={isAppMode ? "/app" : "/dashboard"}
             className="text-xs font-medium text-ink/55 transition-colors hover:text-ink"
           >
             Skip for now

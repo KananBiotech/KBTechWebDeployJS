@@ -170,18 +170,20 @@ export default function OrdersPanel({
   updatingId = null,
   defaultView = null,
   sellerMode = false,
+  buyerOnly = false,
 }) {
-  const initialView =
-    defaultView || (sellerOrders.length > 0 && buyerOrders.length === 0 ? "seller" : "buyer");
+  const initialView = buyerOnly
+    ? "buyer"
+    : defaultView || (sellerOrders.length > 0 && buyerOrders.length === 0 ? "seller" : "buyer");
   const [view, setView] = useState(initialView);
   const [openEditorId, setOpenEditorId] = useState(null);
 
-  const effectiveView = sellerMode ? "seller" : view;
+  const effectiveView = buyerOnly ? "buyer" : sellerMode ? "seller" : view;
   const list = effectiveView === "seller" ? sellerOrders : buyerOrders;
 
   return (
     <div className="space-y-6">
-      {!sellerMode && (
+      {!sellerMode && !buyerOnly && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-full border border-ink/12 bg-paper p-1">
             <button

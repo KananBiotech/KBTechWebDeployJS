@@ -34,7 +34,12 @@ import {
 } from "../../services/community.js";
 import OrderTracker from "./OrderTracker.jsx";
 
-export default function ListingDetailModal({ listing, onClose, onOrderSuccess }) {
+export default function ListingDetailModal({
+  listing,
+  onClose,
+  onOrderSuccess,
+  initialQuantity = null,
+}) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -42,7 +47,11 @@ export default function ListingDetailModal({ listing, onClose, onOrderSuccess })
   const minQty = Number(listing?.min_order || 1);
   const maxQty = Number(listing?.quantity || minQty);
 
-  const [quantity, setQuantity] = useState(minQty);
+  const [quantity, setQuantity] = useState(() => {
+    const num = Number(initialQuantity);
+    if (Number.isFinite(num) && num >= minQty) return Math.min(maxQty, num);
+    return minQty;
+  });
   const [deliveryType, setDeliveryType] = useState(
     listing?.delivery_option === "Local Delivery" ? "Local Delivery" : "Farm Pickup",
   );

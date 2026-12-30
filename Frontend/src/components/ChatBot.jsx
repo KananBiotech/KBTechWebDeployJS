@@ -60,7 +60,7 @@ function MessageText({ text }) {
   );
 }
 
-export default function ChatBot() {
+export default function ChatBot({ aboveBottomBar = false }) {
   const { chatOpen, setChatOpen, chatDraft, setChatDraft } = useUI();
   const { user } = useAuth();
   const { language, t } = useLanguage();
@@ -379,9 +379,9 @@ export default function ChatBot() {
         onClick={() => setChatOpen(!chatOpen)}
         aria-label={chatOpen ? "Close assistant" : "Open assistant"}
         aria-expanded={chatOpen}
-        className={`chat-toggle fixed right-4 bottom-4 z-[61] grid size-14 place-items-center rounded-full bg-mint text-ink shadow-[0_16px_40px_-10px_rgba(95,242,176,0.7)] transition-all duration-300 hover:scale-105 active:scale-95 sm:right-5 sm:bottom-5 md:right-8 md:bottom-8 md:size-16 ${
-          chatOpen ? "max-sm:hidden" : ""
-        }`}
+        className={`chat-toggle fixed right-4 z-[61] grid size-14 place-items-center rounded-full bg-mint text-ink shadow-[0_16px_40px_-10px_rgba(95,242,176,0.7)] transition-all duration-300 hover:scale-105 active:scale-95 sm:right-5 sm:bottom-5 md:right-8 md:bottom-8 md:size-16 ${
+          aboveBottomBar ? "bottom-20" : "bottom-4"
+        } ${chatOpen ? "max-sm:hidden" : ""}`}
       >
         {!chatOpen && <span className="pulse-ring absolute inset-0 rounded-full bg-mint" aria-hidden="true" />}
         <span className="relative">

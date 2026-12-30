@@ -178,7 +178,7 @@ export default function DownloadApp() {
               <div className="mt-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between rounded-2xl bg-ink px-4 py-3">
                   <span className="text-cream/65">App Launch Page</span>
-                  <span className="font-bold text-mint">Fish Marketplace</span>
+                  <span className="font-bold text-mint">Buy-Only Store</span>
                 </div>
                 <div className="flex items-center justify-between rounded-2xl bg-ink px-4 py-3">
                   <span className="text-cream/65">Display Mode</span>
@@ -189,8 +189,8 @@ export default function DownloadApp() {
                   <span className="font-mono font-bold text-mint">KBTech.exe</span>
                 </div>
                 <div className="flex items-center justify-between rounded-2xl bg-ink px-4 py-3">
-                  <span className="text-cream/65">Shortcuts</span>
-                  <span className="font-bold text-cream">Market · Orders · Farm</span>
+                  <span className="text-cream/65">Includes</span>
+                  <span className="font-bold text-cream">Shop · Orders · Chat AI</span>
                 </div>
               </div>
             </div>

@@ -12,7 +12,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Register() {
   const { signUp, verifySignUp } = useAuth();
-  const { showToast } = useUI();
+  const { showToast, isAppMode } = useUI();
   const { language } = useLanguage();
   const txt = (PAGE_TEXT[language] || PAGE_TEXT.en).auth;
   const navigate = useNavigate();
@@ -85,10 +85,10 @@ export default function Register() {
             Your account for <strong className="text-ink">{form.email}</strong> is verified and ready. You can start using your workspace now.
           </p>
           <Link
-            to="/workspace"
+            to={isAppMode ? "/app" : "/workspace"}
             className="mt-8 inline-flex h-12 items-center gap-2 rounded-xl bg-ink px-6 font-semibold text-cream hover:bg-emerald"
           >
-            Go to workspace <ArrowRight className="size-4" aria-hidden="true" />
+            {isAppMode ? "Start shopping" : "Go to workspace"} <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
       </AuthShell>
