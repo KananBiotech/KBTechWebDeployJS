@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Fish,
@@ -193,9 +194,29 @@ export default function ShopApp() {
   const [checkoutItems, setCheckoutItems] = useState([]);
   const [placedOrders, setPlacedOrders] = useState([]);
   const [failedOrderItems, setFailedOrderItems] = useState([]);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const productsRef = useRef(null);
   const categoriesRef = useRef(null);
+  const accountMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (e) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setAccountMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     try {
@@ -571,16 +592,93 @@ export default function ShopApp() {
               {searchOpen ? <X className="size-4.5" /> : <Search className="size-4.5" />}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveView("account")}
-              aria-label="Account"
-              className={`grid size-9 place-items-center rounded-full transition-colors ${
-                activeView === "account" ? "bg-ink text-mint" : "text-ink/75 hover:bg-cream"
-              }`}
-            >
-              <User className="size-4.5" />
-            </button>
+            {user ? (
+              <div ref={accountMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((v) => !v)}
+                  aria-expanded={accountMenuOpen}
+                  aria-haspopup="menu"
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors sm:px-3 sm:text-[13px] ${
+                    accountMenuOpen
+                      ? "bg-cream text-ink"
+                      : "text-ink/85 hover:bg-cream hover:text-ink"
+                  }`}
+                >
+                  <User className="size-4.5 shrink-0" aria-hidden="true" />
+                  <span className="max-w-[82px] truncate sm:max-w-[150px]">
+                    {user.name || user.email?.split("@")[0] || "Account"}
+                  </span>
+                  <ChevronDown
+                    className={`size-3.5 shrink-0 transition-transform duration-200 ${
+                      accountMenuOpen ? "rotate-180 text-emerald" : "text-ink/55"
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {accountMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Account menu"
+                    className="pop-in absolute right-0 top-full z-50 mt-2 w-48 overflow-hidden rounded-2xl border border-ink/10 bg-paper p-1.5 shadow-[0_18px_48px_-14px_rgba(7,17,14,0.28)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setActiveView("account");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cream"
+                    >
+                      <User className="size-4 text-emerald" aria-hidden="true" />
+                      My Account
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setActiveView("orders");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cream"
+                    >
+                      <Package className="size-4 text-emerald" aria-hidden="true" />
+                      My Orders
+                    </button>
+                    <div className="my-1 border-t border-ink/8" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        signOut();
+                        setActiveView("home");
+                        showToast("Signed out successfully.", { title: "Account", type: "info" });
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
+                    >
+                      <LogOut className="size-4" aria-hidden="true" />
+                      Logout
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveView("account")}
+                aria-label="Account"
+                className={`grid size-9 place-items-center rounded-full transition-colors ${
+                  activeView === "account" ? "bg-ink text-mint" : "text-ink/75 hover:bg-cream"
+                }`}
+              >
+                <User className="size-4.5" />
+              </button>
+            )}
 
             <button
               type="button"
