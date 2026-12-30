@@ -6,7 +6,6 @@ const UIContext = createContext(null);
 export function UIProvider({ children }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
@@ -45,11 +44,8 @@ export function UIProvider({ children }) {
       openChat,
       showToast,
       dismissToast,
-      workspaceOpen,
-      openWorkspace: () => setWorkspaceOpen(true),
-      closeWorkspace: () => setWorkspaceOpen(false),
     }),
-    [chatOpen, chatDraft, openChat, showToast, dismissToast, workspaceOpen],
+    [chatOpen, chatDraft, openChat, showToast, dismissToast],
   );
 
   const ToastIcon = toast?.type === "error" ? CircleAlert : toast?.type === "info" ? Info : CircleCheck;

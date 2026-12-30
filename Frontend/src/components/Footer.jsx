@@ -7,7 +7,7 @@ import { useLanguage } from "../context/LanguageContext.jsx";
 const EMAIL = "info@kananbiotech.com";
 
 export default function Footer() {
-  const { openWorkspace, openChat } = useUI();
+  const { openChat } = useUI();
   const { t } = useLanguage();
   const year = new Date().getFullYear();
 
@@ -37,9 +37,9 @@ export default function Footer() {
               <h3 className="font-mono text-[11px] tracking-[0.2em] text-cream/40 uppercase">{t("footer.product")}</h3>
               <ul className="mt-4 space-y-3 text-sm">
                 <li>
-                  <button type="button" onClick={openWorkspace} className="text-cream/75 hover:text-mint">
+                  <Link to="/dashboard" className="text-cream/75 hover:text-mint">
                     {t("nav.workspace")}
-                  </button>
+                  </Link>
                 </li>
                 <li>
                   <Link to="/community" className="text-cream/75 hover:text-mint">

@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { ArrowUpRight, Check, Maximize2, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowUpRight, Check, Play } from "lucide-react";
 import Marquee from "../Marquee.jsx";
 import { useUI } from "../../context/UIContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
@@ -7,42 +8,11 @@ import { useLanguage } from "../../context/LanguageContext.jsx";
 const TICKER = ["Since 2021", "Fish health", "Aquafarm", "Research", "Medicine initiatives", "Aquascience"];
 
 export default function Hero() {
-  const { openWorkspace, openChat } = useUI();
+  const navigate = useNavigate();
+  const { openChat } = useUI();
   const { t, language } = useLanguage();
   const isIndic = language === "bn" || language === "hi";
-  const frameRef = useRef(null);
-  const videoRef = useRef(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMuted, setIsMuted] = useState(true);
-  const [videoReady, setVideoReady] = useState(false);
   const [videoError, setVideoError] = useState(false);
-
-  const togglePlay = () => {
-    const video = videoRef.current;
-    if (!video || videoError) return;
-    if (video.paused) {
-      video.play().catch(() => {});
-    } else {
-      video.pause();
-    }
-  };
-
-  const toggleMute = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = !video.muted;
-    setIsMuted(video.muted);
-  };
-
-  const toggleFullscreen = () => {
-    const el = frameRef.current;
-    if (!el) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    } else if (el.requestFullscreen) {
-      el.requestFullscreen().catch(() => {});
-    }
-  };
 
   return (
     <section className="grain hero-section relative flex min-h-dvh flex-col justify-between overflow-hidden bg-ink pt-18 text-cream sm:pt-20 md:pt-20">
@@ -82,7 +52,7 @@ export default function Hero() {
           >
             <button
               type="button"
-              onClick={openWorkspace}
+              onClick={() => navigate("/dashboard")}
               className="group inline-flex h-12.5 items-center justify-center gap-2.5 rounded-2xl bg-mint px-6 text-[15px] font-semibold text-ink shadow-[0_18px_45px_-16px_rgba(95,242,176,0.6)] transition-all hover:bg-mint-soft active:scale-[0.97]"
             >
               {t("hero.ctaPrimary")}
@@ -122,31 +92,18 @@ export default function Hero() {
               aria-hidden="true"
             />
             <div className="relative rounded-[1.75rem] border border-cream/15 bg-ink-2/75 p-2 shadow-[0_32px_90px_-30px_rgba(0,0,0,0.92)] backdrop-blur-sm transition-colors hover:border-mint/30">
-              <div
-                ref={frameRef}
-                className="group relative aspect-[16/10] overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-ink-2 via-ink-3 to-ink"
-              >
+              <div className="group relative aspect-[16/10] overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-ink-2 via-ink-3 to-ink">
                 {!videoError && (
                   <video
-                    ref={videoRef}
                     src="/aquafarm-signals.mp4"
                     autoPlay
                     loop
-                    muted={isMuted}
+                    muted
                     playsInline
                     preload="auto"
                     aria-label="Kanan Biotech aquafarm overview video"
                     className="block h-full w-full object-cover object-center"
-                    onCanPlay={() => setVideoReady(true)}
-                    onPlaying={() => {
-                      setVideoReady(true);
-                      setIsPlaying(true);
-                    }}
-                    onPause={() => setIsPlaying(false)}
-                    onError={() => {
-                      setVideoReady(false);
-                      setVideoError(true);
-                    }}
+                    onError={() => setVideoError(true)}
                   />
                 )}
 
@@ -160,35 +117,6 @@ export default function Hero() {
                       Add <span className="font-semibold text-mint">aquafarm-signals.mp4</span> inside{" "}
                       <span className="text-cream/80">Frontend/public/</span> and refresh this page.
                     </p>
-                  </div>
-                )}
-
-                {videoReady && !videoError && (
-                  <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-full border border-cream/25 bg-ink/75 p-1 shadow-lg backdrop-blur-md">
-                    <button
-                      type="button"
-                      onClick={togglePlay}
-                      aria-label={isPlaying ? "Pause video" : "Play video"}
-                      className="grid size-8 place-items-center rounded-full text-cream transition-colors hover:bg-mint hover:text-ink"
-                    >
-                      {isPlaying ? <Pause className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5 fill-current" aria-hidden="true" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={toggleMute}
-                      aria-label={isMuted ? "Unmute video" : "Mute video"}
-                      className="grid size-8 place-items-center rounded-full text-cream transition-colors hover:bg-mint hover:text-ink"
-                    >
-                      {isMuted ? <VolumeX className="size-3.5" aria-hidden="true" /> : <Volume2 className="size-3.5" aria-hidden="true" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={toggleFullscreen}
-                      aria-label="Toggle fullscreen"
-                      className="grid size-8 place-items-center rounded-full text-cream transition-colors hover:bg-mint hover:text-ink"
-                    >
-                      <Maximize2 className="size-3.5" aria-hidden="true" />
-                    </button>
                   </div>
                 )}
               </div>

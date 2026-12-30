@@ -13,8 +13,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
-  Sparkles,
-  Store,
   TrendingDown,
   X,
 } from "lucide-react";
@@ -27,13 +25,11 @@ import Reveal from "../components/Reveal.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useUI } from "../context/UIContext.jsx";
 import {
-  COMMUNITY_CATEGORIES,
   deleteCommunityListing,
   DISTANCE_FILTERS,
   FARMING_TYPES,
   fetchCommunityListings,
   fetchCommunityOrders,
-  fetchCommunityStats,
   formatINR,
   geocodeLocation,
   POPULAR_FISH,
@@ -79,6 +75,8 @@ export default function Community() {
   const [locResults, setLocResults] = useState([]);
   const [locSearching, setLocSearching] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
+  const [showSearchPanel, setShowSearchPanel] = useState(false);
+  const [searchOverflowVisible, setSearchOverflowVisible] = useState(false);
 
   // Filters & sorting
   const [category, setCategory] = useState("All");
@@ -88,7 +86,6 @@ export default function Community() {
   const [showFilters, setShowFilters] = useState(false);
 
   // Data
-  const [stats, setStats] = useState(null);
   const [listings, setListings] = useState([]);
   const [recommended, setRecommended] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -113,14 +110,14 @@ export default function Community() {
     }
   }, [user, buyerLoc]);
 
-  const loadStats = useCallback(async () => {
-    try {
-      const s = await fetchCommunityStats();
-      setStats(s);
-    } catch {
-      // Non-blocking
+  useEffect(() => {
+    if (!showSearchPanel) {
+      setSearchOverflowVisible(false);
+      return;
     }
-  }, []);
+    const timer = window.setTimeout(() => setSearchOverflowVisible(true), 320);
+    return () => window.clearTimeout(timer);
+  }, [showSearchPanel]);
 
   const loadMarket = useCallback(async () => {
     setLoading(true);
@@ -175,10 +172,6 @@ export default function Community() {
       setOrdersLoading(false);
     }
   }, [showToast, user]);
-
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
 
   useEffect(() => {
     loadMarket();
@@ -294,7 +287,6 @@ export default function Community() {
       showToast(`Updated "${listing.fish_name}" to ${status}.`, { title: "Listing updated" });
       loadMyListings();
       loadMarket();
-      loadStats();
     } catch (err) {
       showToast(err.message || "Could not update status.", { title: "Error" });
     }
@@ -307,7 +299,6 @@ export default function Community() {
       showToast(`Deleted "${listing.fish_name}".`, { title: "Listing removed" });
       loadMyListings();
       loadMarket();
-      loadStats();
     } catch (err) {
       showToast(err.message || "Could not delete listing.", { title: "Error" });
     }
@@ -353,11 +344,7 @@ export default function Community() {
         <div className="relative mx-auto max-w-7xl px-5 md:px-8">
           <div className="flex flex-wrap items-end justify-between gap-8">
             <div className="max-w-3xl">
-              <p className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-ink-2/80 px-3.5 py-1.5 text-xs font-semibold text-mint">
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                KBTech Farmer Community Marketplace
-              </p>
-              <h1 className="mt-5 text-[clamp(2.5rem,6vw,4.75rem)] leading-[0.94] font-bold tracking-[-0.04em] text-balance">
+              <h1 className="text-[clamp(2.5rem,6vw,4.75rem)] leading-[0.94] font-bold tracking-[-0.04em] text-balance">
                 Direct from nearby farms.{" "}
                 <span className="text-mint">Fair farm-gate prices.</span>
               </h1>
@@ -379,22 +366,48 @@ export default function Community() {
               </button>
               <button
                 type="button"
-                onClick={handleUseBuyerGps}
-                disabled={gpsLoading}
-                className="inline-flex h-12 items-center gap-2 rounded-full border border-cream/20 bg-cream/5 px-5 text-sm font-semibold text-cream backdrop-blur-md transition-colors hover:border-mint hover:text-mint disabled:opacity-60"
+                onClick={() => setShowSearchPanel((prev) => !prev)}
+                aria-expanded={showSearchPanel}
+                aria-controls="community-search-panel"
+                className={`inline-flex h-12 items-center gap-2 rounded-full border px-5 text-sm font-semibold backdrop-blur-md transition-all duration-200 ${
+                  showSearchPanel
+                    ? "border-mint bg-mint/15 text-mint"
+                    : "border-cream/20 bg-cream/5 text-cream hover:border-mint hover:text-mint"
+                }`}
               >
-                {gpsLoading ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <LocateFixed className="size-4 text-mint" aria-hidden="true" />
-                )}
-                {buyerLoc ? "Update My GPS" : "Find Fish Near Me"}
+                <span
+                  className={`grid place-items-center transition-transform duration-300 ${
+                    showSearchPanel ? "rotate-90" : "rotate-0"
+                  }`}
+                >
+                  {showSearchPanel ? (
+                    <X className="size-4 text-mint" aria-hidden="true" />
+                  ) : (
+                    <Search className="size-4 text-mint" aria-hidden="true" />
+                  )}
+                </span>
+                Search
               </button>
             </div>
           </div>
 
-          {/* Smart Buyer Recommendation Bar */}
-          <div className="mt-10 rounded-[28px] border border-cream/12 bg-ink-2/90 p-4 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:p-5">
+          {/* Smart Buyer Recommendation Bar (smooth open/close toggled by hero Search button) */}
+          <div
+            id="community-search-panel"
+            aria-hidden={!showSearchPanel}
+            inert={!showSearchPanel}
+            className={`grid transition-[grid-template-rows,opacity,margin-top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              showSearchPanel
+                ? "relative z-20 mt-10 grid-rows-[1fr] opacity-100"
+                : "pointer-events-none mt-0 grid-rows-[0fr] opacity-0"
+            }`}
+          >
+            <div className={`min-h-0 ${searchOverflowVisible ? "overflow-visible" : "overflow-hidden"}`}>
+              <div
+                className={`rounded-[28px] border border-cream/12 bg-ink-2/90 p-4 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.85)] backdrop-blur-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:p-5 ${
+                  showSearchPanel ? "translate-y-0 scale-100" : "-translate-y-3 scale-[0.98]"
+                }`}
+              >
             <div className="grid gap-3 lg:grid-cols-12">
               <form onSubmit={handleSearchSubmit} className="relative lg:col-span-6">
                 <Search
@@ -430,15 +443,31 @@ export default function Community() {
                       ? `Near: ${buyerLoc.label} (type to change)`
                       : "Enter your city, district, or area..."
                   }
-                  className="h-12 w-full rounded-2xl border border-cream/12 bg-ink px-11 pr-28 text-sm text-cream placeholder:text-cream/55 outline-none focus:border-mint"
+                  className="h-12 w-full rounded-2xl border border-cream/12 bg-ink px-11 pr-36 text-sm text-cream placeholder:text-cream/55 outline-none focus:border-mint"
                 />
-                <button
-                  type="submit"
-                  disabled={locSearching}
-                  className="absolute top-1/2 right-1.5 h-9 -translate-y-1/2 rounded-xl border border-cream/15 bg-ink-3 px-3.5 text-xs font-semibold text-cream transition-colors hover:border-mint hover:text-mint disabled:opacity-60"
-                >
-                  {locSearching ? "..." : "Set Area"}
-                </button>
+                <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleUseBuyerGps}
+                    disabled={gpsLoading}
+                    title={buyerLoc ? "Update location using GPS" : "Use my current GPS location"}
+                    aria-label={buyerLoc ? "Update location using GPS" : "Use my current GPS location"}
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-cream/15 bg-ink-3 text-mint transition-colors hover:border-mint hover:bg-mint/15 disabled:opacity-60"
+                  >
+                    {gpsLoading ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <LocateFixed className="size-4" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={locSearching}
+                    className="h-9 rounded-xl border border-cream/15 bg-ink-3 px-3.5 text-xs font-semibold text-cream transition-colors hover:border-mint hover:text-mint disabled:opacity-60"
+                  >
+                    {locSearching ? "..." : "Set Area"}
+                  </button>
+                </div>
 
                 {locResults.length > 0 && (
                   <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-cream/15 bg-ink-2 shadow-2xl">
@@ -499,28 +528,9 @@ export default function Community() {
                   <X className="size-3" aria-hidden="true" />
                 </button>
               )}
-            </div>
-          </div>
-
-          {/* Live Community Stats Strip */}
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { label: "Active Listings", value: stats?.active_listings ?? "—" },
-              { label: "Participating Farms", value: stats?.farms_count ?? "—" },
-              { label: "Fish & Items", value: stats?.species_count ?? "—" },
-              {
-                label: "Avg Fresh Price / kg",
-                value: stats?.avg_price_per_kg ? formatINR(stats.avg_price_per_kg) : "Live",
-              },
-            ].map((s) => (
-              <div
-                key={s.label}
-                className="rounded-2xl border border-cream/10 bg-ink-2/60 px-4 py-3.5"
-              >
-                <p className="text-2xl font-bold tracking-tight text-mint">{s.value}</p>
-                <p className="mt-0.5 text-xs text-cream/55">{s.label}</p>
               </div>
-            ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -528,37 +538,10 @@ export default function Community() {
       {/* ── Main Marketplace Canvas ────────────────────────────── */}
       <section className="bg-cream py-12 text-ink md:py-16">
         <div className="mx-auto max-w-7xl px-5 md:px-8">
-          {/* Segmented Workspace Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink/10 pb-5">
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: "market", label: "Explore Market", icon: Search },
-                { id: "sell", label: "Sell Fish", icon: Plus },
-                { id: "my-listings", label: "My Listings", icon: Store },
-                { id: "orders", label: "Orders", icon: ShoppingBag },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => requireAuthTab(tab.id)}
-                    className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
-                      active
-                        ? "bg-ink text-mint shadow-md"
-                        : "border border-ink/12 bg-paper text-ink/70 hover:border-emerald hover:text-ink"
-                    }`}
-                  >
-                    <Icon className="size-4" aria-hidden="true" />
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
+          {/* Toolbar: Sort, Filters & Orders */}
+          <div className="flex flex-wrap items-center justify-end gap-2 border-b border-ink/10 pb-5">
             {activeTab === "market" && (
-              <div className="flex items-center gap-2">
+              <>
                 <select
                   aria-label="Sort listings"
                   value={sort}
@@ -583,31 +566,25 @@ export default function Community() {
                   <SlidersHorizontal className="size-3.5" aria-hidden="true" />
                   Filters
                 </button>
-              </div>
+              </>
             )}
+            <button
+              type="button"
+              onClick={() => requireAuthTab("orders")}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-xs font-semibold transition-all ${
+                activeTab === "orders"
+                  ? "border-ink bg-ink text-mint shadow-md"
+                  : "border-ink/15 bg-paper text-ink/75 hover:border-emerald hover:text-ink"
+              }`}
+            >
+              <ShoppingBag className="size-3.5" aria-hidden="true" />
+              Orders
+            </button>
           </div>
 
           {/* ── TAB: EXPLORE MARKET ── */}
           {activeTab === "market" && (
             <div className="mt-8 space-y-10">
-              {/* Category Chips */}
-              <div className="flex flex-wrap gap-2">
-                {COMMUNITY_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-                      category === cat
-                        ? "bg-emerald text-cream shadow-sm"
-                        : "border border-ink/10 bg-paper text-ink/70 hover:border-emerald/40 hover:text-emerald"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-
               {/* Optional Filter Drawer */}
               {showFilters && (
                 <div className="grid gap-4 rounded-[24px] border border-ink/10 bg-paper p-5 sm:grid-cols-3">
@@ -804,7 +781,6 @@ export default function Community() {
                 user={user}
                 onCreated={() => {
                   loadMarket();
-                  loadStats();
                   loadMyListings();
                   setActiveTab("my-listings");
                 }}

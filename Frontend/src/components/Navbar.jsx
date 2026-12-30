@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, Globe, LogOut, Menu, X } from "lucide-react";
 import Logo from "./Logo.jsx";
-import { useUI } from "../context/UIContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 
@@ -19,7 +18,6 @@ function navClass({ isActive }) {
 }
 
 export default function Navbar() {
-  const { openWorkspace } = useUI();
   const { user, signOut } = useAuth();
   const { language, setLanguage, t, languages } = useLanguage();
   const { pathname } = useLocation();
@@ -103,9 +101,8 @@ export default function Navbar() {
             </NavLink>
           </li>
           <li>
-            <button
-              type="button"
-              onClick={openWorkspace}
+            <NavLink
+              to="/dashboard"
               className={`${linkBase} flex items-center gap-2 ${
                 pathname === "/workspace" || pathname === "/dashboard" ? "text-cream" : "text-cream/65 hover:text-cream"
               }`}
@@ -114,7 +111,7 @@ export default function Navbar() {
               <span className="rounded-md bg-cream px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink">
                 {t("nav.new")}
               </span>
-            </button>
+            </NavLink>
           </li>
           <li className="relative" ref={aboutRef}>
             <button
@@ -250,7 +247,7 @@ export default function Navbar() {
             {[
               { to: "/", label: t("nav.home") },
               { to: "/community", label: t("nav.community") },
-              { action: openWorkspace, label: t("nav.workspace"), badge: true },
+              { to: "/dashboard", label: t("nav.workspace"), badge: true },
               { to: "/about", label: t("nav.aboutUs") },
               { to: "/contact", label: t("nav.contactUs") },
               { to: "/faqs", label: t("nav.faqs") },
@@ -260,30 +257,20 @@ export default function Navbar() {
                 className="pop-in border-b border-cream/10 last:border-none"
                 style={{ animationDelay: `${i * 50}ms` }}
               >
-                {item.to ? (
-                  <Link
-                    to={item.to}
-                    className="flex items-center justify-between py-4 text-2xl font-semibold tracking-tight text-cream"
-                  >
+                <Link
+                  to={item.to}
+                  className="flex items-center justify-between py-4 text-2xl font-semibold tracking-tight text-cream"
+                >
+                  <span className="flex items-center gap-2">
                     {item.label}
-                    <ArrowUpRight className="size-5 text-cream/40" aria-hidden="true" />
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      item.action();
-                    }}
-                    className="flex w-full items-center justify-between py-4 text-left text-2xl font-semibold tracking-tight text-cream"
-                  >
-                    <span className="flex items-center gap-2">
-                      {item.label}
-                      <span className="rounded-md bg-cream px-1.5 py-0.5 text-[10px] font-bold text-ink">New</span>
-                    </span>
-                    <ArrowUpRight className="size-5 text-cream/40" aria-hidden="true" />
-                  </button>
-                )}
+                    {item.badge && (
+                      <span className="rounded-md bg-cream px-1.5 py-0.5 text-[10px] font-bold text-ink">
+                        {t("nav.new")}
+                      </span>
+                    )}
+                  </span>
+                  <ArrowUpRight className="size-5 text-cream/40" aria-hidden="true" />
+                </Link>
               </li>
             ))}
           </ul>

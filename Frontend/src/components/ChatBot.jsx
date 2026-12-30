@@ -75,7 +75,6 @@ export default function ChatBot() {
   const [input, setInput] = useState("");
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
-  const [teaser, setTeaser] = useState(false);
   const [unread, setUnread] = useState(true);
   const [guestCount, setGuestCount] = useState(readGuestCount);
   const scrollRef = useRef(null);
@@ -94,13 +93,7 @@ export default function ChatBot() {
   }, [language, t]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setTeaser(true), 4500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
     if (!chatOpen) return;
-    setTeaser(false);
     setUnread(false);
     if (chatDraft) {
       setInput(chatDraft);
@@ -203,30 +196,6 @@ export default function ChatBot() {
 
   return (
     <>
-      {teaser && !chatOpen && (
-        <div className="chat-teaser pop-in fixed right-4 bottom-20 z-40 w-[min(calc(100vw-2rem),255px)] sm:right-5 sm:bottom-22 md:right-7 md:bottom-24">
-          <div className="relative rounded-2xl rounded-br-md border border-ink/10 bg-paper p-3 pr-8 text-ink shadow-xl">
-            <button
-              type="button"
-              onClick={() => setTeaser(false)}
-              aria-label="Dismiss message"
-              className="absolute top-2 right-2 grid size-6 place-items-center rounded-full text-ink/40 hover:bg-ink/5 hover:text-ink"
-            >
-              <X className="size-3.5" />
-            </button>
-            <button type="button" onClick={() => setChatOpen(true)} className="flex items-start gap-2.5 text-left">
-              <LogoMark tone="light" className="size-7 shrink-0" />
-              <span>
-                <span className="block text-xs font-semibold">KBTech</span>
-                <span className="mt-0.5 block text-xs leading-snug text-ink/65">
-                  {t("chat.teaser")}
-                </span>
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
-
       <section
         aria-label={t("chat.title")}
         aria-hidden={!chatOpen}
