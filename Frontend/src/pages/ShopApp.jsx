@@ -17,7 +17,9 @@ import {
   MessageCircle,
   Minus,
   Package,
+  Pause,
   Phone,
+  Play,
   Plus,
   RefreshCw,
   Search,
@@ -33,9 +35,14 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import ListingDetailModal from "../components/community/ListingDetailModal.jsx";
 import OrdersPanel from "../components/community/OrdersPanel.jsx";
+import ShopCartView from "../components/shop/ShopCartView.jsx";
+import ShopCheckoutView from "../components/shop/ShopCheckoutView.jsx";
+import ShopOrderConfirmView from "../components/shop/ShopOrderConfirmView.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useUI } from "../context/UIContext.jsx";
 import {
+  buildBuyerOrderMessage,
+  buildWhatsAppHref,
   fetchCommunityListings,
   fetchCommunityOrders,
   formatINR,
@@ -50,52 +57,50 @@ const WISHLIST_KEY = "kbtech-app-wishlist";
 const HERO_SLIDES = [
   {
     id: "fresh",
-    eyebrow: "Direct From Ponds",
-    title: "Fresh Fish Season",
-    subtitle: "Lowest nearby farm-gate prices on Rohu, Catla, Tilapia & more.",
+    title: "KBTech Fresh Fish Platform",
+    subtitle: "Direct from nearby verified farms at fair farm-gate prices.",
     cta: "Shop Fresh Fish",
     category: "Fresh Fish",
-    gradient: "from-ink via-[#0c2d23] to-emerald/90",
-    accent: "text-mint",
-    image: "/fish-market-logo.png",
+    bgImage: "/banners/ocean-deep.jpg",
+    overlay: "from-[#06243d]/92 via-[#093e66]/78 to-[#075c82]/45",
+    diamonds: [
+      "/banners/fish-net-catch.jpg",
+      "/banners/prawns-fresh.jpg",
+      "/fish-doctor.jpg",
+    ],
   },
   {
     id: "seed",
-    eyebrow: "Healthy Stocking",
-    title: "Fingerlings & Seed",
-    subtitle: "Certified farm seed ready for earthen ponds, biofloc & tanks.",
-    cta: "Browse Seed",
-    category: "Fish Seed & Fingerlings",
-    gradient: "from-[#0a2330] via-ink-2 to-emerald/85",
-    accent: "text-mint",
-    image: "/fish-management-logo.png",
-  },
-  {
-    id: "feed",
-    eyebrow: "Farm Essentials",
-    title: "Feed & Pond Care",
-    subtitle: "Quality fish feed, probiotics & equipment delivered directly.",
-    cta: "Explore Feed",
-    category: "Fish Feed & Medicine",
-    gradient: "from-[#1e2618] via-ink to-emerald/80",
-    accent: "text-amber",
-    image: "/feed-calculation-logo.png",
+    title: "Quality Fish & Aquaculture Store",
+    subtitle: "Fresh catch, healthy fingerlings, feed, and pond care essentials.",
+    cta: "Explore Categories",
+    category: "All",
+    bgImage: "/banners/fishing-boat-sea.jpg",
+    overlay: "from-[#063259]/85 via-[#075a8c]/68 to-[#0481b3]/38",
+    diamonds: [
+      "/banners/prawns-fresh.jpg",
+      "/banners/salmon-fresh.jpg",
+      "/banners/fresh-fish-market.jpg",
+    ],
   },
   {
     id: "support",
-    eyebrow: "Direct Seller Connect",
-    title: "Order on WhatsApp",
-    subtitle: "Instant order confirmation via WhatsApp, SMS, or direct Call.",
-    cta: "Shop All",
+    title: "Order Direct via WhatsApp",
+    subtitle: "Instant order confirmation with sellers on WhatsApp, SMS, or Call.",
+    cta: "Browse All Items",
     category: "All",
-    gradient: "from-ink via-ink-2 to-[#0b7a53]",
-    accent: "text-mint",
-    image: "/pond-health-logo.png",
+    bgImage: "/banners/ocean-deep.jpg",
+    overlay: "from-[#051a14]/92 via-[#0b3e2e]/80 to-[#0b7a53]/48",
+    diamonds: [
+      "/fish-doctor.jpg",
+      "/banners/fish-net-catch.jpg",
+      "/banners/prawns-fresh.jpg",
+    ],
   },
 ];
 
 const APP_CATEGORIES = [
-  { id: "All", label: "All", image: "/kbtech-icon-192.png" },
+  { id: "All", label: "All", icon: LayoutGrid },
   { id: "Fresh Fish", label: "Fresh Fish", image: "/fish-market-logo.png" },
   { id: "Fish Seed & Fingerlings", label: "Fingerlings", image: "/fish-management-logo.png" },
   { id: "Shrimp & Prawn", label: "Prawn", image: "/pond-health-logo.png" },
@@ -168,6 +173,7 @@ export default function ShopApp() {
 
   // Hero slider
   const [slideIdx, setSlideIdx] = useState(0);
+  const [sliderPaused, setSliderPaused] = useState(false);
 
   // Data
   const [listings, setListings] = useState([]);
@@ -181,9 +187,12 @@ export default function ShopApp() {
   const [wishlistIds, setWishlistIds] = useState(() => readJson(WISHLIST_KEY, []));
   const [cartOpen, setCartOpen] = useState(false);
 
-  // Product checkout modal
+  // Product checkout modal & multi-item checkout/confirmation state
   const [selectedListing, setSelectedListing] = useState(null);
   const [selectedQty, setSelectedQty] = useState(null);
+  const [checkoutItems, setCheckoutItems] = useState([]);
+  const [placedOrders, setPlacedOrders] = useState([]);
+  const [failedOrderItems, setFailedOrderItems] = useState([]);
 
   const productsRef = useRef(null);
   const categoriesRef = useRef(null);
@@ -211,11 +220,12 @@ export default function ShopApp() {
   }, [user, buyerLoc]);
 
   useEffect(() => {
+    if (sliderPaused) return;
     const timer = window.setInterval(() => {
       setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 4500);
+    }, 5000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [sliderPaused]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -380,6 +390,70 @@ export default function ShopApp() {
     }
     setSelectedQty(qty);
     setSelectedListing(item);
+  };
+
+  const startCartCheckout = () => {
+    if (!user) {
+      redirectToSignIn();
+      return;
+    }
+    if (!cart.length) return;
+    setCartOpen(false);
+    setCheckoutItems(cart);
+    setActiveView("checkout");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const startDirectCheckout = (item, qty = null) => {
+    if (!user || item.privacy_locked) {
+      redirectToSignIn();
+      return;
+    }
+    setCartOpen(false);
+    const minQty = Number(item.min_order || 1);
+    const chosenQty = qty && qty >= minQty ? qty : minQty;
+    setCheckoutItems([{ id: item.id, qty: chosenQty, listing: item }]);
+    setActiveView("checkout");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const moveToWishlist = (id) => {
+    setWishlistIds((prev) => (prev.includes(id) ? prev : [id, ...prev]));
+    setCart((prev) => prev.filter((c) => c.id !== id));
+    showToast("Item moved to Saved Items.", { title: "Saved for later", type: "info" });
+  };
+
+  const handleOrdersPlaced = (created, failed) => {
+    const orderedIds = new Set(created.map((c) => c.listing?.id));
+    setCart((prev) => prev.filter((c) => !orderedIds.has(c.id)));
+    setCheckoutItems([]);
+    setPlacedOrders(created);
+    setFailedOrderItems(failed || []);
+    setActiveView("confirmation");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    loadBuyerOrders();
+    loadProducts();
+    showToast(
+      created.length === 1
+        ? "Order confirmed! Opening WhatsApp with your order details."
+        : `${created.length} orders confirmed! Send details to each farm below.`,
+      { title: "Order placed" },
+    );
+
+    // Automatically open WhatsApp 1st message for the first created order
+    const first = created[0];
+    if (first?.order) {
+      const msg = buildBuyerOrderMessage({ order: first.order });
+      const waTarget =
+        first.order.farm_whatsapp ||
+        first.order.farm_phone ||
+        first.listing?.farm?.whatsapp ||
+        first.listing?.farm?.phone;
+      const waUrl = buildWhatsAppHref(waTarget, msg);
+      if (waUrl) {
+        window.open(waUrl, "_blank", "noopener,noreferrer");
+      }
+    }
   };
 
   const handleCategorySelect = (catId) => {
@@ -636,9 +710,169 @@ export default function ShopApp() {
         )}
       </header>
 
+      {/* ── Full-Width NFDP-Style Diamond Collage Hero Banner (Installed App / /app) ── */}
+      {activeView === "home" && (
+        <section
+          aria-label="Featured fisheries showcase"
+          className="relative w-full overflow-hidden bg-[#06243d] text-white"
+        >
+          {/* Full-bleed background photograph */}
+          <img
+            src={activeSlide.bgImage}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full object-cover object-center transition-all duration-700"
+          />
+          <div
+            aria-hidden="true"
+            className={`absolute inset-0 bg-gradient-to-r ${activeSlide.overlay} transition-all duration-700`}
+          />
+
+          <div className="relative mx-auto flex min-h-[290px] max-w-7xl flex-col justify-center gap-8 px-12 py-10 sm:min-h-[340px] sm:px-14 md:flex-row md:items-center md:justify-between lg:min-h-[420px] lg:px-16">
+            {/* Left headline block */}
+            <div className="max-w-xl text-left">
+              <h1 className="text-[clamp(1.75rem,3.6vw,3.1rem)] leading-[1.08] font-bold tracking-tight text-[#fde047] drop-shadow-sm">
+                {activeSlide.title}
+              </h1>
+              <p className="mt-2.5 text-base font-medium leading-snug text-white/95 drop-shadow-sm sm:text-xl">
+                {activeSlide.subtitle}
+              </p>
+              <button
+                type="button"
+                onClick={() => handleCategorySelect(activeSlide.category)}
+                className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-mint px-5 text-xs font-bold text-ink shadow-lg transition-colors hover:bg-white sm:h-11 sm:px-6 sm:text-sm"
+              >
+                {activeSlide.cta}
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Right rotated diamond photo collage (mirrors NFDP PC hero layout) */}
+            <div
+              aria-hidden="true"
+              className="relative hidden h-[300px] w-[420px] shrink-0 md:block lg:h-[340px] lg:w-[490px]"
+            >
+              {/* Large center-left diamond */}
+              <div className="absolute top-1/2 left-6 size-48 -translate-y-1/2 rotate-45 overflow-hidden rounded-[28px] border-[5px] border-white/95 bg-white shadow-[0_24px_50px_-18px_rgba(0,0,0,0.65)] lg:size-56">
+                <img
+                  src={activeSlide.diamonds[0]}
+                  alt=""
+                  className="h-[145%] w-[145%] max-w-none -translate-x-[15%] -translate-y-[15%] -rotate-45 object-cover"
+                />
+              </div>
+
+              {/* Top-right diamond */}
+              <div className="absolute top-2 right-12 size-28 rotate-45 overflow-hidden rounded-[20px] border-[4px] border-white/95 bg-white shadow-[0_18px_40px_-15px_rgba(0,0,0,0.6)] lg:size-34">
+                <img
+                  src={activeSlide.diamonds[1]}
+                  alt=""
+                  className="h-[145%] w-[145%] max-w-none -translate-x-[15%] -translate-y-[15%] -rotate-45 object-cover"
+                />
+              </div>
+
+              {/* Bottom-right diamond */}
+              <div className="absolute right-8 bottom-1 size-30 rotate-45 overflow-hidden rounded-[22px] border-[4px] border-white/95 bg-white shadow-[0_18px_40px_-15px_rgba(0,0,0,0.6)] lg:size-36">
+                <img
+                  src={activeSlide.diamonds[2]}
+                  alt=""
+                  className="h-[145%] w-[145%] max-w-none -translate-x-[15%] -translate-y-[15%] -rotate-45 object-cover"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Left / Right circular arrows */}
+          <button
+            type="button"
+            aria-label="Previous slide"
+            onClick={() =>
+              setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
+            }
+            className="absolute top-1/2 left-2.5 z-10 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65 sm:left-4 sm:size-10"
+          >
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next slide"
+            onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
+            className="absolute top-1/2 right-2.5 z-10 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65 sm:right-4 sm:size-10"
+          >
+            <ChevronRight className="size-5" aria-hidden="true" />
+          </button>
+
+          {/* Bottom centered pill dots + Pause/Play button */}
+          <div className="absolute inset-x-0 bottom-4 z-10 flex items-center justify-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1.5 backdrop-blur-xs">
+              {HERO_SLIDES.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-label={`Go to slide ${idx + 1}`}
+                  onClick={() => setSlideIdx(idx)}
+                  className={`h-2 rounded-full transition-all ${
+                    idx === slideIdx ? "w-5 bg-white" : "w-2 bg-white/45 hover:bg-white/75"
+                  }`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-label={sliderPaused ? "Play slideshow" : "Pause slideshow"}
+              onClick={() => setSliderPaused((p) => !p)}
+              className="grid size-8 place-items-center rounded-full bg-black/40 text-white backdrop-blur-xs transition-colors hover:bg-black/65"
+            >
+              {sliderPaused ? (
+                <Play className="size-3.5 fill-current" aria-hidden="true" />
+              ) : (
+                <Pause className="size-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* ── MAIN CONTENT ──────────────────────────────────────── */}
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 pt-4 pb-12 sm:px-6 sm:pt-6">
-        {activeView === "orders" ? (
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 pt-6 pb-12 sm:px-6 sm:pt-8">
+        {activeView === "cart" ? (
+          <ShopCartView
+            cart={cart}
+            subtotal={cartSubtotal}
+            onBack={() => {
+              setActiveView("home");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onUpdateQty={updateCartQty}
+            onRemove={removeFromCart}
+            onMoveToWishlist={moveToWishlist}
+            onProceedToCheckout={startCartCheckout}
+          />
+        ) : activeView === "checkout" ? (
+          <ShopCheckoutView
+            items={checkoutItems.length ? checkoutItems : cart}
+            user={user}
+            buyerLoc={buyerLoc}
+            onBack={() => {
+              setActiveView("cart");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onRequireSignIn={redirectToSignIn}
+            onOrdersPlaced={handleOrdersPlaced}
+          />
+        ) : activeView === "confirmation" ? (
+          <ShopOrderConfirmView
+            placedOrders={placedOrders}
+            failedItems={failedOrderItems}
+            onTrackOrders={() => {
+              setActiveView("orders");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onContinueShopping={() => {
+              setActiveView("home");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        ) : activeView === "orders" ? (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -804,91 +1038,40 @@ export default function ShopApp() {
           </section>
         ) : (
           <>
-            {/* ── Hero Promo Carousel (matches screenshot slider) ── */}
-            {activeView === "home" && (
-              <section
-                aria-label="Featured offers"
-                className={`relative overflow-hidden rounded-[26px] bg-gradient-to-br ${activeSlide.gradient} p-6 text-cream shadow-[0_24px_60px_-28px_rgba(7,17,14,0.65)] sm:p-10`}
-              >
-                <div className="grid-lines absolute inset-0 opacity-25" aria-hidden="true" />
-                <div className="relative grid items-center gap-6 sm:grid-cols-12">
-                  <div className="sm:col-span-8">
-                    <p className={`text-[11px] font-bold tracking-[0.2em] uppercase ${activeSlide.accent}`}>
-                      {activeSlide.eyebrow}
-                    </p>
-                    <h1 className="mt-2 text-3xl leading-tight font-bold tracking-tight sm:text-5xl">
-                      {activeSlide.title}
-                    </h1>
-                    <p className="mt-2 max-w-lg text-sm leading-relaxed text-cream/80 sm:text-base">
-                      {activeSlide.subtitle}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleCategorySelect(activeSlide.category)}
-                      className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-cream px-5 text-xs font-bold text-ink shadow-md transition-colors hover:bg-mint"
-                    >
-                      {activeSlide.cta}
-                      <ChevronRight className="size-4" />
-                    </button>
-                  </div>
-
-                  <div className="hidden justify-end sm:col-span-4 sm:flex">
-                    <div className="grid size-36 place-items-center rounded-3xl border border-cream/20 bg-white/95 p-5 shadow-2xl">
-                      <img
-                        src={activeSlide.image}
-                        alt={activeSlide.title}
-                        className="size-full object-contain"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Prev / Next arrows */}
-                <button
-                  type="button"
-                  aria-label="Previous slide"
-                  onClick={() =>
-                    setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
-                  }
-                  className="absolute top-1/2 left-2.5 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/25 text-cream backdrop-blur-sm hover:bg-black/45"
-                >
-                  <ChevronLeft className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next slide"
-                  onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
-                  className="absolute top-1/2 right-2.5 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/25 text-cream backdrop-blur-sm hover:bg-black/45"
-                >
-                  <ChevronRight className="size-4" />
-                </button>
-
-                {/* Dots */}
-                <div className="relative mt-5 flex items-center justify-center gap-1.5">
-                  {HERO_SLIDES.map((s, idx) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-label={`Go to slide ${idx + 1}`}
-                      onClick={() => setSlideIdx(idx)}
-                      className={`h-1.5 rounded-full transition-all ${
-                        idx === slideIdx ? "w-6 bg-mint" : "w-1.5 bg-cream/40"
-                      }`}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* ── Explore Our Categories (circular rings) ─────────── */}
+            {/* ── Explore Our Categories (with KBTech AI Assistant button) ── */}
             {activeView === "home" && (
               <section ref={categoriesRef} className="space-y-3.5">
                 <h2 className="text-center text-xl font-bold tracking-tight text-ink sm:text-2xl">
                   Explore Our Categories
                 </h2>
                 <div className="flex gap-4 overflow-x-auto pb-2 sm:justify-center">
+                  {/* Dedicated KBTech AI Assistant Button */}
+                  <button
+                    type="button"
+                    onClick={() => openChat()}
+                    aria-label="Ask KBTech AI Assistant for help"
+                    className="group flex shrink-0 flex-col items-center gap-2"
+                  >
+                    <span className="relative">
+                      <span className="grid size-18 place-items-center overflow-hidden rounded-full border-2 border-emerald bg-white p-2 shadow-[0_12px_28px_-14px_rgba(11,122,83,0.65)] ring-4 ring-mint/35 transition-transform group-hover:scale-105 sm:size-20">
+                        <img
+                          src="/kbtech-icon-192.png"
+                          alt="KBTech AI Assistant"
+                          className="size-full rounded-full object-cover"
+                        />
+                      </span>
+                      <span className="absolute right-0 bottom-0 rounded-full border-2 border-white bg-ink px-1.5 py-0.5 text-[9px] leading-none font-bold text-mint shadow-sm">
+                        AI
+                      </span>
+                    </span>
+                    <span className="text-xs font-bold text-emerald">
+                      Ask AI
+                    </span>
+                  </button>
+
                   {APP_CATEGORIES.map((cat) => {
                     const active = category === cat.id;
+                    const CatIcon = cat.icon;
                     return (
                       <button
                         key={cat.id}
@@ -903,11 +1086,20 @@ export default function ShopApp() {
                               : "border-mint/70 group-hover:border-emerald"
                           }`}
                         >
-                          <img
-                            src={cat.image}
-                            alt={cat.label}
-                            className="size-full object-contain transition-transform group-hover:scale-105"
-                          />
+                          {cat.image ? (
+                            <img
+                              src={cat.image}
+                              alt={cat.label}
+                              className="size-full object-contain transition-transform group-hover:scale-105"
+                            />
+                          ) : (
+                            <CatIcon
+                              className={`size-7 transition-transform group-hover:scale-105 ${
+                                active ? "text-emerald" : "text-ink/70"
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
                         </span>
                         <span
                           className={`text-xs font-semibold ${
@@ -1119,7 +1311,7 @@ export default function ShopApp() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => openBuyNow(item)}
+                              onClick={() => startDirectCheckout(item)}
                               className="h-8.5 rounded-xl bg-ink text-[11px] font-bold text-mint transition-colors hover:bg-emerald hover:text-cream"
                             >
                               {isLocked ? "Sign in" : "Buy Now"}
@@ -1445,14 +1637,31 @@ export default function ShopApp() {
             </div>
 
             {cart.length > 0 && (
-              <div className="border-t border-ink/10 bg-cream/60 p-4">
+              <div className="space-y-2.5 border-t border-ink/10 bg-cream/60 p-4">
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-semibold text-ink/70">Estimated Subtotal</span>
                   <span className="text-lg font-bold text-emerald">{formatINR(cartSubtotal)}</span>
                 </div>
-                <p className="mt-1 text-[10px] text-ink/50">
-                  Tap <strong>Buy Now</strong> on each farm item to confirm &amp; send your WhatsApp order.
-                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCartOpen(false);
+                      setActiveView("cart");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="h-10 rounded-xl border border-ink/15 bg-paper text-xs font-bold text-ink transition-colors hover:border-emerald hover:text-emerald"
+                  >
+                    View Full Cart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={startCartCheckout}
+                    className="h-10 rounded-xl bg-ink text-xs font-bold text-mint transition-colors hover:bg-emerald hover:text-cream"
+                  >
+                    Checkout
+                  </button>
+                </div>
               </div>
             )}
           </div>

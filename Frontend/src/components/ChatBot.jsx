@@ -60,7 +60,7 @@ function MessageText({ text }) {
   );
 }
 
-export default function ChatBot({ aboveBottomBar = false }) {
+export default function ChatBot({ aboveBottomBar = false, hideToggle = false }) {
   const { chatOpen, setChatOpen, chatDraft, setChatDraft } = useUI();
   const { user } = useAuth();
   const { language, t } = useLanguage();
@@ -374,30 +374,32 @@ export default function ChatBot({ aboveBottomBar = false }) {
         </form>
       </section>
 
-      <button
-        type="button"
-        onClick={() => setChatOpen(!chatOpen)}
-        aria-label={chatOpen ? "Close assistant" : "Open assistant"}
-        aria-expanded={chatOpen}
-        className={`chat-toggle fixed right-4 z-[61] grid size-14 place-items-center rounded-full bg-mint text-ink shadow-[0_16px_40px_-10px_rgba(95,242,176,0.7)] transition-all duration-300 hover:scale-105 active:scale-95 sm:right-5 sm:bottom-5 md:right-8 md:bottom-8 md:size-16 ${
-          aboveBottomBar ? "bottom-20" : "bottom-4"
-        } ${chatOpen ? "max-sm:hidden" : ""}`}
-      >
-        {!chatOpen && <span className="pulse-ring absolute inset-0 rounded-full bg-mint" aria-hidden="true" />}
-        <span className="relative">
-          {chatOpen ? (
-            <ChevronDown className="size-6" />
-          ) : (
-            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z" strokeLinejoin="round" />
-              <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" strokeLinecap="round" strokeWidth="2.6" />
-            </svg>
+      {!hideToggle && (
+        <button
+          type="button"
+          onClick={() => setChatOpen(!chatOpen)}
+          aria-label={chatOpen ? "Close assistant" : "Open assistant"}
+          aria-expanded={chatOpen}
+          className={`chat-toggle fixed right-4 z-[61] grid size-14 place-items-center rounded-full bg-mint text-ink shadow-[0_16px_40px_-10px_rgba(95,242,176,0.7)] transition-all duration-300 hover:scale-105 active:scale-95 sm:right-5 sm:bottom-5 md:right-8 md:bottom-8 md:size-16 ${
+            aboveBottomBar ? "bottom-20" : "bottom-4"
+          } ${chatOpen ? "max-sm:hidden" : ""}`}
+        >
+          {!chatOpen && <span className="pulse-ring absolute inset-0 rounded-full bg-mint" aria-hidden="true" />}
+          <span className="relative">
+            {chatOpen ? (
+              <ChevronDown className="size-6" />
+            ) : (
+              <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z" strokeLinejoin="round" />
+                <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" strokeLinecap="round" strokeWidth="2.6" />
+              </svg>
+            )}
+          </span>
+          {unread && !chatOpen && (
+            <span className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-mint bg-red-500" />
           )}
-        </span>
-        {unread && !chatOpen && (
-          <span className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-mint bg-red-500" />
-        )}
-      </button>
+        </button>
+      )}
     </>
   );
 }

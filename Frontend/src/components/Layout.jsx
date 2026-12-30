@@ -48,7 +48,7 @@ export default function Layout() {
       </main>
       {!isAuthRoute && !hideSiteChrome && <Footer />}
       {((!isAuthRoute && !isDashboardRoute) || isAppRoute) && (
-        <ChatBot aboveBottomBar={isAppRoute} />
+        <ChatBot aboveBottomBar={isAppRoute} hideToggle={isAppRoute} />
       )}
     </>
   );
