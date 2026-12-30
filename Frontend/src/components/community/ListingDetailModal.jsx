@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 import {
   Award,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
   Droplets,
   Fish,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Phone,
   Scale,
   ShieldCheck,
@@ -20,6 +23,10 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import {
+  buildBuyerOrderMessage,
+  buildSmsHref,
+  buildTelHref,
+  buildWhatsAppHref,
   DELIVERY_SLOTS,
   formatINR,
   PAYMENT_METHODS,
@@ -53,6 +60,7 @@ export default function ListingDetailModal({ listing, onClose, onOrderSuccess })
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [copiedMsg, setCopiedMsg] = useState(false);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -79,14 +87,45 @@ export default function ListingDetailModal({ listing, onClose, onOrderSuccess })
     "Location provided by seller";
 
   const phoneRaw = listing.farm?.phone || "";
-  const waDigits = (listing.farm?.whatsapp || phoneRaw).replace(/\D/g, "");
-  const waNumber = waDigits.length === 10 ? `91${waDigits}` : waDigits;
-  const waText = encodeURIComponent(
-    `Hello ${listing.farm?.owner_name || "Farmer"}, I saw your ${listing.fish_name} listing (${formatINR(listing.price)}/${listing.unit}) on KBTech Farmer Community and would like to buy ${quantity} ${listing.unit}.`,
-  );
-
+  const waTarget = listing.farm?.whatsapp || phoneRaw;
   const numericQty = Math.max(0, Number(quantity) || 0);
   const totalAmount = numericQty * Number(listing.price || 0);
+
+  const inquiryMessage = buildBuyerOrderMessage({
+    listing,
+    quantity: numericQty || minQty,
+    buyerName: buyerName.trim() || user?.name || "",
+    buyerPhone: buyerPhone.trim() || user?.phone || "",
+    buyerAltPhone: buyerAltPhone.trim(),
+    deliveryType,
+    deliverySlot,
+    paymentMethod,
+    deliveryAddress: deliveryAddress.trim(),
+    landmark: landmark.trim(),
+    pincode: pincode.trim(),
+    note: note.trim(),
+  });
+  const callHref = buildTelHref(phoneRaw);
+  const smsHref = buildSmsHref(phoneRaw || waTarget, inquiryMessage);
+  const waHref = buildWhatsAppHref(waTarget, inquiryMessage);
+
+  const placedMessage = placedOrder ? buildBuyerOrderMessage({ order: placedOrder }) : "";
+  const placedWaTarget = placedOrder?.farm_whatsapp || placedOrder?.farm_phone || waTarget;
+  const placedPhone = placedOrder?.farm_phone || phoneRaw || placedWaTarget;
+  const placedCallHref = buildTelHref(placedPhone);
+  const placedSmsHref = buildSmsHref(placedPhone, placedMessage);
+  const placedWaHref = buildWhatsAppHref(placedWaTarget, placedMessage);
+
+  const handleCopyMessage = async () => {
+    if (!placedMessage) return;
+    try {
+      await navigator.clipboard.writeText(placedMessage);
+      setCopiedMsg(true);
+      window.setTimeout(() => setCopiedMsg(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
 
   const handleOrder = async (e) => {
     e.preventDefault();
@@ -129,6 +168,16 @@ export default function ListingDetailModal({ listing, onClose, onOrderSuccess })
       });
       setPlacedOrder(order);
       onOrderSuccess?.(order);
+
+      // Automatically prepare & open the 1st WhatsApp order message with company name & full order details
+      const autoMsg = buildBuyerOrderMessage({ order });
+      const autoWaUrl = buildWhatsAppHref(
+        order.farm_whatsapp || order.farm_phone || waTarget,
+        autoMsg,
+      );
+      if (autoWaUrl) {
+        window.open(autoWaUrl, "_blank", "noopener,noreferrer");
+      }
     } catch (err) {
       setError(err.message || "Could not place order right now.");
     } finally {
@@ -280,24 +329,35 @@ export default function ListingDetailModal({ listing, onClose, onOrderSuccess })
                   <MapPin className="mt-0.5 size-3.5 shrink-0 text-emerald" aria-hidden="true" />
                   <span>{fullLocation}</span>
                 </p>
-                {phoneRaw && (
+                {(callHref || waHref || smsHref) && (
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <a
-                      href={`tel:${phoneRaw}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-xs font-semibold text-cream transition-colors hover:bg-emerald"
-                    >
-                      <Phone className="size-3.5" aria-hidden="true" />
-                      Call {phoneRaw}
-                    </a>
-                    {waNumber && (
+                    {callHref && (
                       <a
-                        href={`https://wa.me/${waNumber}?text=${waText}`}
+                        href={callHref}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-xs font-semibold text-cream transition-colors hover:bg-emerald"
+                      >
+                        <Phone className="size-3.5" aria-hidden="true" />
+                        Call {phoneRaw}
+                      </a>
+                    )}
+                    {waHref && (
+                      <a
+                        href={waHref}
                         target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald/30 bg-paper px-3.5 text-xs font-semibold text-emerald transition-colors hover:bg-emerald hover:text-cream"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-bold text-ink transition-colors hover:bg-emerald hover:text-cream"
                       >
                         <MessageCircle className="size-3.5" aria-hidden="true" />
-                        WhatsApp Seller
+                        WhatsApp
+                      </a>
+                    )}
+                    {smsHref && (
+                      <a
+                        href={smsHref}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald/30 bg-paper px-3.5 text-xs font-semibold text-emerald transition-colors hover:bg-emerald hover:text-cream"
+                      >
+                        <MessageSquare className="size-3.5" aria-hidden="true" />
+                        SMS
                       </a>
                     )}
                   </div>
@@ -350,20 +410,76 @@ export default function ListingDetailModal({ listing, onClose, onOrderSuccess })
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {placedOrder.farm_phone && (
-                    <a
-                      href={`tel:${placedOrder.farm_phone}`}
-                      className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-ink/15 bg-paper px-4 text-xs font-bold text-ink hover:border-emerald hover:text-emerald"
-                    >
-                      <Phone className="size-3.5" aria-hidden="true" />
-                      Call Farm
-                    </a>
+                {/* Auto-generated WhatsApp / SMS order message preview */}
+                {placedMessage && (
+                  <div className="rounded-2xl border border-emerald/25 bg-sage/45 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-emerald uppercase">
+                        <MessageCircle className="size-3.5" aria-hidden="true" />
+                        Auto WhatsApp Order Message Ready
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleCopyMessage}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-emerald/25 bg-paper px-2.5 text-[11px] font-semibold text-emerald transition-colors hover:bg-emerald hover:text-cream"
+                      >
+                        {copiedMsg ? (
+                          <>
+                            <Check className="size-3" aria-hidden="true" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="size-3" aria-hidden="true" />
+                            Copy
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre className="mt-2 max-h-36 overflow-y-auto rounded-xl border border-ink/8 bg-paper p-3 font-sans text-[11px] leading-relaxed whitespace-pre-wrap text-ink/80">
+                      {placedMessage}
+                    </pre>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {(placedWaHref || placedSmsHref || placedCallHref) && (
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {placedWaHref && (
+                        <a
+                          href={placedWaHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 text-xs font-bold text-ink transition-colors hover:bg-emerald hover:text-cream"
+                        >
+                          <MessageCircle className="size-4" aria-hidden="true" />
+                          WhatsApp
+                        </a>
+                      )}
+                      {placedSmsHref && (
+                        <a
+                          href={placedSmsHref}
+                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald/30 bg-paper px-3 text-xs font-bold text-emerald transition-colors hover:bg-emerald hover:text-cream"
+                        >
+                          <MessageSquare className="size-4" aria-hidden="true" />
+                          SMS Seller
+                        </a>
+                      )}
+                      {placedCallHref && (
+                        <a
+                          href={placedCallHref}
+                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-ink/15 bg-paper px-3 text-xs font-bold text-ink transition-colors hover:border-emerald hover:text-emerald"
+                        >
+                          <Phone className="size-4" aria-hidden="true" />
+                          Call Farm
+                        </a>
+                      )}
+                    </div>
                   )}
                   <button
                     type="button"
                     onClick={onClose}
-                    className="h-11 flex-1 rounded-xl bg-ink px-6 text-xs font-bold text-mint hover:bg-emerald hover:text-cream"
+                    className="h-11 w-full rounded-xl bg-ink px-6 text-xs font-bold text-mint hover:bg-emerald hover:text-cream"
                   >
                     Track in My Orders
                   </button>

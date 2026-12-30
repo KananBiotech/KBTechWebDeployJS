@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArrowLeft,
   ChevronUp,
-  CloudSun,
   Home,
   LogOut,
   Mail,
   MapPin,
   Menu,
+  Sprout,
   Store,
-  Stethoscope,
-  Truck,
   X,
 } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -17,6 +16,12 @@ import { LogoMark } from "../components/Logo.jsx";
 import WeatherActivityView from "../components/dashboard/WeatherActivityView.jsx";
 import VoiceAssistantView from "../components/dashboard/VoiceAssistantView.jsx";
 import SellerDashboardView from "../components/dashboard/SellerDashboardView.jsx";
+import FarmManagementView from "../components/dashboard/FarmManagementView.jsx";
+import FeedCalculationPage from "../components/dashboard/farm/FeedCalculationPage.jsx";
+import FishManagementPage from "../components/dashboard/farm/FishManagementPage.jsx";
+import PondHealthPage from "../components/dashboard/farm/PondHealthPage.jsx";
+import FishHealthPage from "../components/dashboard/farm/FishHealthPage.jsx";
+import { FARM_ROUTES } from "../components/dashboard/farm/farmShared.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import {
@@ -46,9 +51,26 @@ export default function Workspace() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState("weather");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  const normalizedPath = location.pathname.replace(/\/+$/, "");
+  const farmSubPage =
+    normalizedPath.endsWith("/weather-tasks")
+      ? "weather"
+      : normalizedPath.endsWith("/feed-calculation")
+        ? "feed"
+        : normalizedPath.endsWith("/fish-management")
+          ? "fish"
+          : normalizedPath.endsWith("/pond-health")
+            ? "pond"
+            : normalizedPath.endsWith("/fish-health")
+              ? "health"
+              : normalizedPath.endsWith("/fish-doctor")
+                ? "doctor"
+                : normalizedPath.endsWith("/sales-tracking")
+                  ? "sales"
+                  : "overview";
 
   const [weather, setWeather] = useState(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -270,29 +292,17 @@ export default function Workspace() {
 
   const navItems = [
     {
-      id: "weather",
-      label: t("dash.weatherTasks"),
-      sublabel: t("dash.weatherSub"),
-      icon: CloudSun,
-    },
-    {
-      id: "voice",
-      label: t("dash.fishDoctor"),
-      sublabel: t("dash.doctorSub"),
-      icon: Stethoscope,
-    },
-    {
-      id: "sales",
-      label: "Sales & Tracking",
-      sublabel: "Manage fish orders & delivery",
-      icon: Truck,
+      id: "farm",
+      label: "Farm Management",
+      sublabel: "All tools & pond operations",
+      icon: Sprout,
     },
   ];
 
-  const selectTab = (id) => {
-    setActiveTab(id);
+  const selectTab = () => {
     setMobileMenuOpen(false);
     setProfileMenuOpen(false);
+    if (normalizedPath !== FARM_ROUTES.overview) navigate(FARM_ROUTES.overview);
   };
 
   const SidebarContent = (
@@ -315,8 +325,7 @@ export default function Workspace() {
         </p>
         <nav aria-label="Dashboard navigation" className="space-y-1.5">
           {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = true;
             return (
               <button
                 key={item.id}
@@ -328,36 +337,12 @@ export default function Workspace() {
                     : "text-cream/75 hover:bg-cream/8 hover:text-cream"
                 }`}
               >
-                <span
-                  className={`grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl ${
-                    item.id === "voice" || item.id === "weather" || item.id === "sales"
-                      ? "bg-white p-0.5 shadow-xs"
-                      : active
-                        ? "bg-ink text-mint"
-                        : "bg-cream/10 text-mint"
-                  }`}
-                >
-                  {item.id === "voice" ? (
-                    <img
-                      src="/fish-doctor-logo.png"
-                      alt="Fish Doctor"
-                      className="size-full rounded-lg object-contain"
-                    />
-                  ) : item.id === "weather" ? (
-                    <img
-                      src="/weather-tasks-logo.png"
-                      alt="Weather & Tasks"
-                      className="size-full rounded-lg object-contain"
-                    />
-                  ) : item.id === "sales" ? (
-                    <img
-                      src="/fish-market-logo.png"
-                      alt="Sales & Tracking"
-                      className="size-full rounded-lg object-contain"
-                    />
-                  ) : (
-                    <Icon className="size-4" />
-                  )}
+                <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-xs">
+                  <img
+                    src="/farm-management-logo.png"
+                    alt="Farm Management"
+                    className="size-full rounded-lg object-contain"
+                  />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{item.label}</span>
@@ -511,85 +496,104 @@ export default function Workspace() {
               <Menu className="size-5" />
             </button>
             <span className="text-sm font-bold tracking-tight">
-              {activeTab === "weather"
+              {farmSubPage === "weather"
                 ? t("dash.weatherTasks")
-                : activeTab === "voice"
-                  ? t("dash.fishDoctor")
-                  : "Sales & Tracking"}
+                : farmSubPage === "feed"
+                  ? "Feed Calculation"
+                  : farmSubPage === "fish"
+                    ? "Fish Management"
+                    : farmSubPage === "pond"
+                      ? "Pond Health Analysis"
+                      : farmSubPage === "health"
+                        ? "Fish Health Analysis"
+                        : farmSubPage === "doctor"
+                          ? t("dash.fishDoctor")
+                          : farmSubPage === "sales"
+                            ? "Sales & Tracking"
+                            : "Farm Management"}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              setActiveTab(
-                activeTab === "weather"
-                  ? "sales"
-                  : activeTab === "sales"
-                    ? "voice"
-                    : "weather",
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1.5 text-xs font-semibold text-ink"
-          >
-            {activeTab === "weather" ? (
-              <img
-                src="/fish-market-logo.png"
-                alt="Sales & Tracking"
-                className="size-4 rounded-sm object-contain"
-              />
-            ) : activeTab === "sales" ? (
-              <img
-                src="/fish-doctor-logo.png"
-                alt="Fish Doctor"
-                className="size-4 rounded-sm object-contain"
-              />
-            ) : (
-              <img
-                src="/weather-tasks-logo.png"
-                alt="Weather & Tasks"
-                className="size-4 rounded-sm object-contain"
-              />
-            )}
-            {activeTab === "weather"
-              ? "Sales"
-              : activeTab === "sales"
-                ? t("dash.doctorShort")
-                : t("dash.weatherShort")}
-          </button>
+          {farmSubPage !== "overview" && (
+            <button
+              type="button"
+              onClick={selectTab}
+              className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1.5 text-xs font-semibold text-ink"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              All Tools
+            </button>
+          )}
         </div>
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-9">
-          {activeTab === "weather" ? (
-            <WeatherActivityView
-              farmerName={farmerName}
-              weather={weather}
-              weatherLoading={weatherLoading}
-              weatherError={weatherError}
-              weatherOrigin={weatherOrigin}
-              onLoadWeather={loadWeather}
-              activities={activities}
-              activitiesLoading={activitiesLoading}
-              activitiesError={activitiesError}
-              onAddActivity={handleAddActivity}
-              onToggleActivity={handleToggleActivity}
-              onDeleteActivity={handleDeleteActivity}
-              onOpenVoice={() => setActiveTab("voice")}
-              todayStr={todayStr}
-            />
-          ) : activeTab === "sales" ? (
-            <SellerDashboardView user={user} onUnauthorized={handleUnauthorized} />
+          {farmSubPage === "weather" ? (
+            <div className="space-y-5">
+              <Link
+                to={FARM_ROUTES.overview}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald transition-colors hover:text-ink"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                Back to Farm Management
+              </Link>
+              <WeatherActivityView
+                farmerName={farmerName}
+                weather={weather}
+                weatherLoading={weatherLoading}
+                weatherError={weatherError}
+                weatherOrigin={weatherOrigin}
+                onLoadWeather={loadWeather}
+                activities={activities}
+                activitiesLoading={activitiesLoading}
+                activitiesError={activitiesError}
+                onAddActivity={handleAddActivity}
+                onToggleActivity={handleToggleActivity}
+                onDeleteActivity={handleDeleteActivity}
+                onOpenVoice={() => navigate(FARM_ROUTES.doctor)}
+                todayStr={todayStr}
+              />
+            </div>
+          ) : farmSubPage === "feed" ? (
+            <FeedCalculationPage weather={weather} />
+          ) : farmSubPage === "fish" ? (
+            <FishManagementPage userId={user?.id} />
+          ) : farmSubPage === "pond" ? (
+            <PondHealthPage weather={weather} />
+          ) : farmSubPage === "health" ? (
+            <FishHealthPage onOpenVoice={() => navigate(FARM_ROUTES.doctor)} />
+          ) : farmSubPage === "doctor" ? (
+            <div className="space-y-5">
+              <Link
+                to={FARM_ROUTES.overview}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald transition-colors hover:text-ink"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                Back to Farm Management
+              </Link>
+              <VoiceAssistantView
+                farmerName={farmerName}
+                weather={weather}
+                activities={activities}
+                voiceHistory={voiceHistory}
+                onAskVoice={handleAskVoice}
+                onLoadSession={handleLoadVoiceSession}
+                onDeleteSession={handleDeleteVoiceSession}
+                onRefreshHistory={refreshVoiceHistory}
+                onClearHistory={handleClearVoiceHistory}
+              />
+            </div>
+          ) : farmSubPage === "sales" ? (
+            <div className="space-y-5">
+              <Link
+                to={FARM_ROUTES.overview}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald transition-colors hover:text-ink"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                Back to Farm Management
+              </Link>
+              <SellerDashboardView user={user} onUnauthorized={handleUnauthorized} />
+            </div>
           ) : (
-            <VoiceAssistantView
-              farmerName={farmerName}
-              weather={weather}
-              activities={activities}
-              voiceHistory={voiceHistory}
-              onAskVoice={handleAskVoice}
-              onLoadSession={handleLoadVoiceSession}
-              onDeleteSession={handleDeleteVoiceSession}
-              onRefreshHistory={refreshVoiceHistory}
-              onClearHistory={handleClearVoiceHistory}
-            />
+            <FarmManagementView />
           )}
         </main>
       </div>

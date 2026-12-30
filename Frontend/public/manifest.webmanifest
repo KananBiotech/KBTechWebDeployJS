@@ -1,0 +1,62 @@
+{
+  "id": "/",
+  "name": "KBTech — Buy & Sell Fish Marketplace",
+  "short_name": "KBTech",
+  "description": "Buy and sell fresh fish, fingerlings, feed, and aquaculture supplies directly from nearby farms on KBTech.",
+  "start_url": "/community",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#07110e",
+  "background_color": "#07110e",
+  "categories": ["shopping", "business", "food"],
+  "icons": [
+    {
+      "src": "/kbtech-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/kbtech-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/kbtech-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/kbtech-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Buy & Sell Fish",
+      "short_name": "Market",
+      "description": "Browse nearby fresh fish listings and order directly.",
+      "url": "/community",
+      "icons": [{ "src": "/kbtech-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "My Orders",
+      "short_name": "Orders",
+      "description": "Track your fish orders and connect with sellers.",
+      "url": "/community?tab=orders",
+      "icons": [{ "src": "/kbtech-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Farm Management",
+      "short_name": "Farm",
+      "description": "Feed calculation, pond health, fish doctor & sales.",
+      "url": "/dashboard/farm",
+      "icons": [{ "src": "/kbtech-icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

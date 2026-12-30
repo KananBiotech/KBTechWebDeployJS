@@ -5,6 +5,7 @@ import {
   CreditCard,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Package,
   Phone,
   ShoppingBag,
@@ -12,7 +13,14 @@ import {
   Truck,
   XCircle,
 } from "lucide-react";
-import { formatINR } from "../../services/community.js";
+import {
+  buildBuyerOrderMessage,
+  buildSellerOrderMessage,
+  buildSmsHref,
+  buildTelHref,
+  buildWhatsAppHref,
+  formatINR,
+} from "../../services/community.js";
 import OrderTracker from "./OrderTracker.jsx";
 
 const ORDER_BADGE = {
@@ -30,13 +38,6 @@ const NEXT_STAGE = {
   packed: { status: "out_for_delivery", label: "Dispatch / Mark Ready" },
   out_for_delivery: { status: "delivered", label: "Mark Delivered" },
 };
-
-function waHref(phone, text) {
-  const digits = String(phone || "").replace(/\D/g, "");
-  if (!digits) return "";
-  const full = digits.length === 10 ? `91${digits}` : digits;
-  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
-}
 
 function SellerTrackingEditor({ order, onSave, saving }) {
   const [status, setStatus] = useState(order.status || "pending");
@@ -232,13 +233,18 @@ export default function OrdersPanel({
           {list.map((order) => {
             const isSellerView = effectiveView === "seller";
             const contactPhone = isSellerView ? order.buyer_phone : order.farm_phone;
+            const waTarget = isSellerView
+              ? order.buyer_phone
+              : order.farm_whatsapp || order.farm_phone;
             const contactLabel = isSellerView
               ? `Buyer: ${order.buyer_name}`
               : `Farm: ${order.farm_name}`;
-            const waUrl = waHref(
-              isSellerView ? order.buyer_phone : order.farm_whatsapp || order.farm_phone,
-              `Hello! Regarding KBTech order ${order.order_code} (${order.quantity} ${order.unit} ${order.fish_name}).`,
-            );
+            const orderMessage = isSellerView
+              ? buildSellerOrderMessage(order)
+              : buildBuyerOrderMessage({ order });
+            const callUrl = buildTelHref(contactPhone);
+            const smsUrl = buildSmsHref(contactPhone || waTarget, orderMessage);
+            const waUrl = buildWhatsAppHref(waTarget, orderMessage);
             const nextStage = NEXT_STAGE[order.status];
             const isOpen = openEditorId === order.id;
 
@@ -346,24 +352,35 @@ export default function OrdersPanel({
                       {order.note && <p className="italic text-ink/55">“{order.note}”</p>}
                     </div>
 
-                    {contactPhone && (
+                    {(callUrl || waUrl || smsUrl) && (
                       <div className="flex flex-wrap gap-2">
-                        <a
-                          href={`tel:${contactPhone}`}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-xs font-semibold text-cream transition-colors hover:bg-emerald"
-                        >
-                          <Phone className="size-3.5" aria-hidden="true" />
-                          Call
-                        </a>
+                        {callUrl && (
+                          <a
+                            href={callUrl}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-xs font-semibold text-cream transition-colors hover:bg-emerald"
+                          >
+                            <Phone className="size-3.5" aria-hidden="true" />
+                            Call
+                          </a>
+                        )}
                         {waUrl && (
                           <a
                             href={waUrl}
                             target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald/30 bg-sage/60 px-3.5 text-xs font-semibold text-emerald transition-colors hover:bg-emerald hover:text-cream"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-bold text-ink transition-colors hover:bg-emerald hover:text-cream"
                           >
                             <MessageCircle className="size-3.5" aria-hidden="true" />
                             WhatsApp
+                          </a>
+                        )}
+                        {smsUrl && (
+                          <a
+                            href={smsUrl}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald/30 bg-sage/60 px-3.5 text-xs font-semibold text-emerald transition-colors hover:bg-emerald hover:text-cream"
+                          >
+                            <MessageSquare className="size-3.5" aria-hidden="true" />
+                            SMS
                           </a>
                         )}
                       </div>

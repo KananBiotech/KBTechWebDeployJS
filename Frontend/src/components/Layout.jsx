@@ -6,13 +6,15 @@ import Loader from "./Loader.jsx";
 import ChatBot from "./ChatBot.jsx";
 
 const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/setup-location"];
-const DASHBOARD_ROUTES = ["/dashboard", "/workspace"];
+const DASHBOARD_PREFIXES = ["/dashboard", "/workspace"];
 
 export default function Layout() {
   const { pathname } = useLocation();
   const [loading, setLoading] = useState(true);
   const isAuthRoute = AUTH_ROUTES.includes(pathname);
-  const isDashboardRoute = DASHBOARD_ROUTES.includes(pathname);
+  const isDashboardRoute = DASHBOARD_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });

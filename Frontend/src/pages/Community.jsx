@@ -65,7 +65,12 @@ export default function Community() {
   const navigate = useNavigate();
   const routeLoc = useLocation();
 
-  const [activeTab, setActiveTab] = useState("market"); // market | sell | my-listings | orders
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === "undefined") return "market";
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (tabParam === "orders" || tabParam === "sell" || tabParam === "my-listings") return tabParam;
+    return "market";
+  }); // market | sell | my-listings | orders
 
   // Smart buyer search & location
   const [searchInput, setSearchInput] = useState("");

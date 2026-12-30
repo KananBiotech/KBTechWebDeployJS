@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { ArrowUpRight, Check, ChevronDown, Globe, LogOut, Menu, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Download, Globe, LogOut, Menu, X } from "lucide-react";
 import Logo from "./Logo.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
@@ -102,15 +102,13 @@ export default function Navbar() {
           </li>
           <li>
             <NavLink
-              to="/dashboard"
-              className={`${linkBase} flex items-center gap-2 ${
-                pathname === "/workspace" || pathname === "/dashboard" ? "text-cream" : "text-cream/65 hover:text-cream"
+              to="/download"
+              className={`${linkBase} flex items-center gap-1.5 ${
+                pathname === "/download" ? "text-cream" : "text-cream/65 hover:text-cream"
               }`}
             >
-              {t("nav.workspace")}
-              <span className="rounded-md bg-cream px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink">
-                {t("nav.new")}
-              </span>
+              <Download className="size-3.5 text-mint" aria-hidden="true" />
+              Download App
             </NavLink>
           </li>
           <li className="relative" ref={aboutRef}>
@@ -247,7 +245,7 @@ export default function Navbar() {
             {[
               { to: "/", label: t("nav.home") },
               { to: "/community", label: t("nav.community") },
-              { to: "/dashboard", label: t("nav.workspace"), badge: true },
+              { to: "/download", label: "Download App", badge: false },
               { to: "/about", label: t("nav.aboutUs") },
               { to: "/contact", label: t("nav.contactUs") },
               { to: "/faqs", label: t("nav.faqs") },

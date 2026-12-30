@@ -7,7 +7,49 @@ export function UIProvider({ children }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
   const [toast, setToast] = useState(null);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      window.navigator?.standalone === true
+    );
+  });
   const toastTimer = useRef(null);
+
+  const isIos = useMemo(() => {
+    if (typeof window === "undefined") return false;
+    return /iphone|ipad|ipod/i.test(window.navigator.userAgent || "");
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  const promptInstallApp = useCallback(async () => {
+    if (!deferredInstallPrompt) return { outcome: "unavailable" };
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
+    if (choice?.outcome === "accepted") {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+    }
+    return choice || { outcome: "dismissed" };
+  }, [deferredInstallPrompt]);
 
   const openChat = useCallback((draft = "") => {
     setChatDraft(draft);
@@ -44,8 +86,22 @@ export function UIProvider({ children }) {
       openChat,
       showToast,
       dismissToast,
+      canInstallApp: Boolean(deferredInstallPrompt),
+      isAppInstalled,
+      isIos,
+      promptInstallApp,
     }),
-    [chatOpen, chatDraft, openChat, showToast, dismissToast],
+    [
+      chatOpen,
+      chatDraft,
+      openChat,
+      showToast,
+      dismissToast,
+      deferredInstallPrompt,
+      isAppInstalled,
+      isIos,
+      promptInstallApp,
+    ],
   );
 
   const ToastIcon = toast?.type === "error" ? CircleAlert : toast?.type === "info" ? Info : CircleCheck;
