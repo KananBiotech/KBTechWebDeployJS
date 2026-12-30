@@ -728,32 +728,32 @@ export default function ShopApp() {
             className={`absolute inset-0 bg-gradient-to-r ${activeSlide.overlay} transition-all duration-700`}
           />
 
-          <div className="relative mx-auto flex min-h-[196px] max-w-7xl flex-row items-center justify-between gap-2 px-9 pt-6 pb-12 sm:min-h-[300px] sm:gap-6 sm:px-14 sm:py-10 md:min-h-[360px] lg:min-h-[420px] lg:gap-8 lg:px-16">
+          <div className="relative mx-auto flex min-h-[275px] max-w-7xl flex-row items-center justify-between gap-2 px-9 pt-8 pb-14 min-[410px]:min-h-[295px] sm:min-h-[300px] sm:gap-6 sm:px-14 sm:py-10 md:min-h-[360px] lg:min-h-[420px] lg:gap-8 lg:px-16">
             {/* Left headline block — always left-aligned beside collage */}
             <div className="min-w-0 flex-1 text-left md:max-w-xl">
-              <h1 className="text-[17px] leading-[1.08] font-bold tracking-tight text-[#fde047] drop-shadow-sm min-[410px]:text-[19px] sm:text-3xl md:text-4xl lg:text-[3.05rem]">
+              <h1 className="text-[19px] leading-[1.1] font-bold tracking-tight text-[#fde047] drop-shadow-sm min-[410px]:text-[21px] sm:text-3xl md:text-4xl lg:text-[3.05rem]">
                 {activeSlide.title}
               </h1>
-              <p className="mt-1.5 text-[10.5px] leading-snug font-medium text-white/95 drop-shadow-sm min-[410px]:text-[11.5px] sm:mt-2.5 sm:text-base md:text-lg lg:text-xl">
+              <p className="mt-2 text-[11.5px] leading-snug font-medium text-white/95 drop-shadow-sm min-[410px]:text-[12.5px] sm:mt-2.5 sm:text-base md:text-lg lg:text-xl">
                 {activeSlide.subtitle}
               </p>
               <button
                 type="button"
                 onClick={() => handleCategorySelect(activeSlide.category)}
-                className="mt-2.5 inline-flex h-7 items-center gap-1 rounded-full bg-mint px-3 text-[10px] font-bold text-ink shadow-lg transition-colors hover:bg-white sm:mt-5 sm:h-10 sm:gap-2 sm:px-5 sm:text-xs lg:h-11 lg:px-6 lg:text-sm"
+                className="mt-3.5 inline-flex h-8 items-center gap-1.5 rounded-full bg-mint px-3.5 text-[11px] font-bold text-ink shadow-lg transition-colors hover:bg-white sm:mt-5 sm:h-10 sm:gap-2 sm:px-5 sm:text-xs lg:h-11 lg:px-6 lg:text-sm"
               >
                 {activeSlide.cta}
-                <ChevronRight className="size-3 sm:size-4" aria-hidden="true" />
+                <ChevronRight className="size-3.5 sm:size-4" aria-hidden="true" />
               </button>
             </div>
 
             {/* Right rotated diamond photo collage — always side-by-side on mobile & PC */}
             <div
               aria-hidden="true"
-              className="relative h-[130px] w-[138px] shrink-0 min-[410px]:h-[142px] min-[410px]:w-[152px] sm:h-[225px] sm:w-[290px] md:h-[300px] md:w-[410px] lg:h-[340px] lg:w-[490px]"
+              className="relative h-[176px] w-[156px] shrink-0 min-[410px]:h-[190px] min-[410px]:w-[168px] sm:h-[225px] sm:w-[290px] md:h-[300px] md:w-[410px] lg:h-[340px] lg:w-[490px]"
             >
               {/* Large center-left diamond */}
-              <div className="absolute top-1/2 left-2.5 size-[66px] -translate-y-1/2 rotate-45 overflow-hidden rounded-[12px] border-[2.5px] border-white/95 bg-white shadow-[0_14px_30px_-12px_rgba(0,0,0,0.65)] min-[410px]:size-[74px] sm:left-4 sm:size-36 sm:rounded-[22px] sm:border-[4px] md:left-6 md:size-48 md:rounded-[28px] md:border-[5px] lg:size-56">
+              <div className="absolute top-1/2 left-2 size-[76px] -translate-y-1/2 rotate-45 overflow-hidden rounded-[14px] border-[3px] border-white/95 bg-white shadow-[0_16px_34px_-12px_rgba(0,0,0,0.65)] min-[410px]:size-[84px] sm:left-4 sm:size-36 sm:rounded-[22px] sm:border-[4px] md:left-6 md:size-48 md:rounded-[28px] md:border-[5px] lg:size-56">
                 <img
                   src={activeSlide.diamonds[0]}
                   alt=""
@@ -762,7 +762,7 @@ export default function ShopApp() {
               </div>
 
               {/* Top-right diamond */}
-              <div className="absolute top-2 right-2 size-[40px] rotate-45 overflow-hidden rounded-[9px] border-[2px] border-white/95 bg-white shadow-[0_10px_22px_-10px_rgba(0,0,0,0.6)] min-[410px]:size-[44px] sm:top-2 sm:right-7 sm:size-22 sm:rounded-[16px] sm:border-[3px] md:right-12 md:size-28 md:rounded-[20px] md:border-[4px] lg:size-34">
+              <div className="absolute top-3 right-2 size-[48px] rotate-45 overflow-hidden rounded-[10px] border-[2.5px] border-white/95 bg-white shadow-[0_12px_26px_-10px_rgba(0,0,0,0.6)] min-[410px]:size-[52px] sm:top-2 sm:right-7 sm:size-22 sm:rounded-[16px] sm:border-[3px] md:right-12 md:size-28 md:rounded-[20px] md:border-[4px] lg:size-34">
                 <img
                   src={activeSlide.diamonds[1]}
                   alt=""
@@ -771,7 +771,7 @@ export default function ShopApp() {
               </div>
 
               {/* Bottom-right diamond */}
-              <div className="absolute right-2 bottom-2 size-[42px] rotate-45 overflow-hidden rounded-[9px] border-[2px] border-white/95 bg-white shadow-[0_10px_22px_-10px_rgba(0,0,0,0.6)] min-[410px]:size-[46px] sm:right-5 sm:bottom-1 sm:size-24 sm:rounded-[18px] sm:border-[3px] md:right-8 md:size-30 md:rounded-[22px] md:border-[4px] lg:size-36">
+              <div className="absolute right-2 bottom-3 size-[50px] rotate-45 overflow-hidden rounded-[10px] border-[2.5px] border-white/95 bg-white shadow-[0_12px_26px_-10px_rgba(0,0,0,0.6)] min-[410px]:size-[54px] sm:right-5 sm:bottom-1 sm:size-24 sm:rounded-[18px] sm:border-[3px] md:right-8 md:size-30 md:rounded-[22px] md:border-[4px] lg:size-36">
                 <img
                   src={activeSlide.diamonds[2]}
                   alt=""
