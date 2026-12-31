@@ -320,6 +320,21 @@ export async function fetchCommunityListings(params = {}) {
   return data;
 }
 
+export async function fetchLatestCommunityListings({ since = "", limit = 10 } = {}) {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (since) qs.set("since", since);
+  const token =
+    typeof window !== "undefined"
+      ? localStorage.getItem("access_token") || sessionStorage.getItem("access_token")
+      : null;
+  const res = await fetch(`${API_URL}/api/community/latest-listings/?${qs}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Unable to check latest listings.");
+  return data;
+}
+
 export async function createCommunityListing(payload) {
   const data = await apiRequest("/api/community/listings/", {
     method: "POST",

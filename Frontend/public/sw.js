@@ -1,4 +1,4 @@
-const APP_VERSION = "2026.12.31.01";
+const APP_VERSION = "2026.12.31.02";
 const CACHE_NAME = `kbtech-app-shell-${APP_VERSION}`;
 const APP_SHELL = [
   "/",
@@ -43,6 +43,7 @@ async function displayAppNotification(payload = {}) {
     body: String(payload.body || "Open KBTech to view your latest update."),
     icon: payload.icon || "/kbtech-icon-192.png",
     badge: payload.badge || "/kbtech-icon-192.png",
+    ...(payload.image ? { image: payload.image } : {}),
     tag: payload.tag || `kbtech-${type}`,
     renotify: Boolean(payload.renotify),
     requireInteraction: Boolean(payload.requireInteraction),

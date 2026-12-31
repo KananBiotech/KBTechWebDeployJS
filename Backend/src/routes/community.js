@@ -590,6 +590,97 @@ export function redactListingForGuest(item) {
   };
 }
 
+// ── GET /api/community/latest-listings ───────────────────────
+// Lightweight public feed for Android/iOS new-product alerts (respects guest privacy).
+router.get("/latest-listings", async (req, res) => {
+  try {
+    const db = await getDatabase();
+    const viewer = await authenticatedUser(req).catch(() => null);
+    const isAuthed = Boolean(viewer);
+
+    const parsedLimit = Number.parseInt(req.query?.limit || "10", 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 15) : 10;
+
+    const mongoQuery = { status: { $ne: "sold" } };
+    if (viewer?.id) {
+      // Do not notify sellers about their own newly posted listings.
+      mongoQuery.seller_id = { $ne: viewer.id };
+    }
+
+    const sinceRaw = String(req.query?.since || "").trim();
+    if (sinceRaw) {
+      const sinceDate = new Date(sinceRaw);
+      if (!Number.isNaN(sinceDate.getTime())) {
+        mongoQuery.created_at = { $gt: sinceDate };
+      }
+    }
+
+    const docs = await db
+      .collection("community_listings")
+      .find(mongoQuery, {
+        projection: {
+          fish_name: 1,
+          title: 1,
+          category: 1,
+          price: 1,
+          unit: 1,
+          quantity: 1,
+          status: 1,
+          image_url: 1,
+          seller_id: 1,
+          seller_name: 1,
+          "farm.name": 1,
+          "farm.location.area": 1,
+          "farm.location.city": 1,
+          "farm.location.district": 1,
+          "farm.location.state": 1,
+          "farm.location.country": 1,
+          "farm.location.display_name": 1,
+          created_at: 1,
+        },
+      })
+      .sort({ created_at: -1 })
+      .limit(limit)
+      .toArray();
+
+    const listings = docs.map((doc) => {
+      const rawImg = typeof doc.image_url === "string" ? doc.image_url.trim() : "";
+      const safeImageUrl = /^https?:\/\//i.test(rawImg) ? rawImg : "";
+      const item = {
+        id: String(doc._id),
+        seller_id: String(doc.seller_id || ""),
+        fish_name: doc.fish_name || doc.title || "Fresh Fish",
+        category: doc.category || "Fresh Fish",
+        price: Number(doc.price || 0),
+        unit: doc.unit || "kg",
+        quantity: Number(doc.quantity || 0),
+        status: doc.status || "available",
+        image_url: safeImageUrl,
+        created_at: toIsoOrNull(doc.created_at),
+        farm: {
+          name: doc.farm?.name || "",
+          location: {
+            area: doc.farm?.location?.area || "",
+            city: doc.farm?.location?.city || "",
+            district: doc.farm?.location?.district || "",
+            state: doc.farm?.location?.state || "",
+            country: doc.farm?.location?.country || "India",
+            display_name: doc.farm?.location?.display_name || "",
+          },
+        },
+      };
+      return isAuthed ? { ...item, privacy_locked: false } : redactListingForGuest(item);
+    });
+
+    return res.json({
+      listings,
+      server_time: new Date().toISOString(),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: mongoErrorMessage(err) });
+  }
+});
+
 // ── GET /api/community/listings ──────────────────────────────
 router.get("/listings", async (req, res) => {
   try {

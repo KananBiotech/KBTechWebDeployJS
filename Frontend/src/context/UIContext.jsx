@@ -2,12 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, CircleCheck, Info, RefreshCw, X } from "lucide-react";
 import { useAuth } from "./AuthContext.jsx";
-import { fetchCommunityOrders } from "../services/community.js";
+import { fetchCommunityOrders, fetchLatestCommunityListings } from "../services/community.js";
 import {
   clearOrderNotificationSnapshot,
+  diffAndBuildNewProductNotifications,
   diffAndBuildOrderNotifications,
   getNotificationPermission,
   getNotificationPreference,
+  getStoredProductSnapshot,
   notifyAppUpdateAvailable,
   queryServiceWorkerVersion,
   requestAppNotificationPermission,
@@ -62,6 +64,7 @@ export function UIProvider({ children }) {
   });
   const toastTimer = useRef(null);
   const checkingOrdersRef = useRef(false);
+  const checkingProductsRef = useRef(false);
 
   const notificationsEnabled = notificationPermission === "granted" && notificationPref;
 
@@ -92,9 +95,12 @@ export function UIProvider({ children }) {
       url = "/app?mode=app",
       tag,
       notifType = "general",
+      image = "",
       requireInteraction = false,
+      actionLabel = "",
+      onAction = null,
     } = options;
-    setToast({ id, title, message, type });
+    setToast({ id, title, message, type, actionLabel, onAction });
     toastTimer.current = setTimeout(() => {
       setToast((current) => (current?.id === id ? null : current));
       toastTimer.current = null;
@@ -107,6 +113,7 @@ export function UIProvider({ children }) {
         tag: tag || `kbtech-${notifType}-${id}`,
         url,
         type: notifType,
+        image,
         requireInteraction,
       }).catch(() => {});
     }
@@ -260,6 +267,62 @@ export function UIProvider({ children }) {
       window.removeEventListener("online", checkOrdersForNotifications);
     };
   }, [showToast, user?.id]);
+
+  // Broadcast new fish product alerts to ALL Android, iOS, and Web app users
+  // (both signed-in and guest buyers; backend respects guest privacy redaction).
+  useEffect(() => {
+    let cancelled = false;
+    const checkNewProducts = async () => {
+      if (cancelled || checkingProductsRef.current) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      checkingProductsRef.current = true;
+      try {
+        const snapshot = getStoredProductSnapshot();
+        const data = await fetchLatestCommunityListings({
+          since: snapshot?.lastSeenAt || "",
+          limit: 10,
+        });
+        if (cancelled) return;
+        const events = diffAndBuildNewProductNotifications(
+          data?.listings || [],
+          data?.server_time || "",
+        );
+        for (const ev of events) {
+          showToast(ev.body, {
+            title: ev.title,
+            type: "success",
+            duration: 9000,
+            notify: true,
+            url: ev.url,
+            tag: ev.tag,
+            notifType: ev.type,
+            image: ev.image,
+            actionLabel: ev.actionLabel || "View & Buy",
+            onAction: () => navigate(ev.url),
+          });
+        }
+      } catch {
+        // Silent background check; ignore transient offline errors
+      } finally {
+        checkingProductsRef.current = false;
+      }
+    };
+
+    checkNewProducts();
+    const interval = window.setInterval(checkNewProducts, 45 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") checkNewProducts();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", checkNewProducts);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", checkNewProducts);
+    };
+  }, [navigate, showToast, user?.id]);
 
   const enableAppNotifications = useCallback(async () => {
     const result = await requestAppNotificationPermission();
@@ -454,6 +517,19 @@ export function UIProvider({ children }) {
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{toast.title}</p>
             <p className="mt-1 text-sm leading-relaxed text-ink/65">{toast.message}</p>
+            {toast.actionLabel && typeof toast.onAction === "function" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.onAction;
+                  dismissToast();
+                  fn();
+                }}
+                className="mt-2.5 inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-xs font-bold text-mint transition-colors hover:bg-emerald hover:text-cream"
+              >
+                {toast.actionLabel}
+              </button>
+            )}
           </div>
           <button
             type="button"

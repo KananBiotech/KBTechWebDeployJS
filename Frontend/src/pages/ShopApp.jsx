@@ -35,7 +35,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import ListingDetailModal from "../components/community/ListingDetailModal.jsx";
 import OrdersPanel from "../components/community/OrdersPanel.jsx";
 import ShopCartView from "../components/shop/ShopCartView.jsx";
@@ -165,6 +165,7 @@ export default function ShopApp() {
     sendTestNotification,
   } = useUI();
   const navigate = useNavigate();
+  const location = useLocation();
   const [notifBannerDismissed, setNotifBannerDismissed] = useState(false);
 
   const [activeView, setActiveView] = useState(() => {
@@ -361,6 +362,34 @@ export default function ShopApp() {
       loadBuyerOrders();
     }
   }, [activeView, loadBuyerOrders, user]);
+
+  // Open a specific product when a buyer taps a "New Product" app notification (?product=<id>)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const productId = params.get("product");
+    if (!productId || !productsLoaded) return;
+
+    const match = listings.find((item) => String(item.id) === String(productId));
+    setActiveView("home");
+    if (match) {
+      if (user && !match.privacy_locked) {
+        setSelectedQty(Number(match.min_order || 1));
+        setSelectedListing(match);
+      } else {
+        window.setTimeout(() => {
+          productsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 120);
+        showToast(
+          `Sign in to view full farm details and buy ${match.fish_name || "this item"}.`,
+          { title: `New ${match.fish_name || "Fish"} Available`, type: "info" },
+        );
+      }
+    }
+
+    params.delete("product");
+    const nextSearch = params.toString();
+    navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ""}`, { replace: true });
+  }, [listings, location.pathname, location.search, navigate, productsLoaded, showToast, user]);
 
   const redirectToSignIn = useCallback(() => {
     navigate("/login", { state: { from: "/app" } });

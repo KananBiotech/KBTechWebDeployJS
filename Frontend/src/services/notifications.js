@@ -2,6 +2,7 @@ import { formatINR } from "./community.js";
 
 const NOTIFICATION_PREF_KEY = "kbtech-app-notifications-enabled";
 const ORDER_SNAPSHOT_KEY = "kbtech-order-notification-snapshot";
+const PRODUCT_SNAPSHOT_KEY = "kbtech-product-notification-snapshot";
 const UPDATE_NOTIFIED_KEY = "kbtech-update-notified-version";
 
 const STATUS_LABELS = {
@@ -81,6 +82,7 @@ export async function sendAppNotification({
   tag = "kbtech-general",
   url = "/app?mode=app",
   type = "general",
+  image = "",
   requireInteraction = false,
   renotify = false,
   actions = undefined,
@@ -93,6 +95,7 @@ export async function sendAppNotification({
     body: String(body || "Open KBTech to view your latest update."),
     icon: "/kbtech-icon-192.png",
     badge: "/kbtech-icon-192.png",
+    ...(image && /^https?:\/\//i.test(image) ? { image } : {}),
     tag: String(tag || `kbtech-${type}`),
     renotify: Boolean(renotify),
     requireInteraction: Boolean(requireInteraction),
@@ -297,4 +300,113 @@ export function diffAndBuildOrderNotifications({
   }
 
   return events;
+}
+
+export function buildNewProductNotification(listing) {
+  const id = String(listing?.id || "");
+  const fishName = String(listing?.fish_name || "Fresh Fish").trim();
+  const category = String(listing?.category || "Fresh Fish").trim();
+  const unit = String(listing?.unit || "kg").trim();
+  const priceText = Number(listing?.price) > 0 ? `${formatINR(listing.price)}/${unit}` : "";
+  const qtyText = Number(listing?.quantity) > 0 ? `${listing.quantity} ${unit} available` : "";
+
+  const parts = [];
+  if (priceText) parts.push(`at ${priceText}`);
+  if (qtyText) parts.push(`(${qtyText})`);
+
+  if (listing?.privacy_locked) {
+    const state = String(listing?.farm?.location?.state || "").trim();
+    if (state) parts.push(`in ${state}`);
+  } else {
+    const farmName = String(listing?.farm?.name || "").trim();
+    const loc = listing?.farm?.location || {};
+    const place = [loc.city || loc.area, loc.district || loc.state].filter(Boolean)[0] || "";
+    if (farmName && place) parts.push(`from ${farmName}, ${place}`);
+    else if (farmName) parts.push(`from ${farmName}`);
+    else if (place) parts.push(`in ${place}`);
+  }
+
+  const safeImage =
+    typeof listing?.image_url === "string" && /^https?:\/\//i.test(listing.image_url)
+      ? listing.image_url
+      : "";
+
+  return {
+    title: `New ${category} · ${fishName}`,
+    body: `${fishName} ${parts.join(" ")}. Tap to view & buy!`.replace(/\s+/g, " ").trim(),
+    tag: `kbtech-new-product-${id || Date.now()}`,
+    url: id ? `/app?mode=app&product=${encodeURIComponent(id)}` : "/app?mode=app",
+    type: "new-product",
+    image: safeImage,
+    actionLabel: "View & Buy",
+  };
+}
+
+export function getStoredProductSnapshot() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(PRODUCT_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      lastSeenAt: typeof parsed.lastSeenAt === "string" ? parsed.lastSeenAt : "",
+      seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds.map(String) : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Compares freshly fetched listings against the stored product snapshot.
+ * Initializes silently on first load; afterwards returns tailored alerts
+ * for every newly posted fish product.
+ */
+export function diffAndBuildNewProductNotifications(listings = [], serverTime = "") {
+  if (typeof window === "undefined") return [];
+  const prev = getStoredProductSnapshot();
+  const prevSeen = new Set(prev?.seenIds || []);
+  const incomingIds = listings.map((item) => String(item?.id || "")).filter(Boolean);
+
+  // Merge new IDs with previous (cap to 120 to keep localStorage tiny)
+  const mergedSeen = [...new Set([...incomingIds, ...(prev?.seenIds || [])])].slice(0, 120);
+  const nextLastSeenAt =
+    serverTime ||
+    listings[0]?.created_at ||
+    prev?.lastSeenAt ||
+    new Date().toISOString();
+
+  try {
+    window.localStorage.setItem(
+      PRODUCT_SNAPSHOT_KEY,
+      JSON.stringify({ lastSeenAt: nextLastSeenAt, seenIds: mergedSeen }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+
+  // First run: silently seed snapshot so existing catalog doesn't spam users.
+  if (!prev) return [];
+
+  const fresh = listings.filter((item) => item?.id && !prevSeen.has(String(item.id)));
+  if (fresh.length === 0) return [];
+
+  if (fresh.length <= 2) {
+    return fresh.map(buildNewProductNotification);
+  }
+
+  const topTwo = fresh.slice(0, 2).map(buildNewProductNotification);
+  const remaining = fresh.length - 2;
+  return [
+    ...topTwo,
+    {
+      title: `${remaining} more new fish product${remaining === 1 ? "" : "s"}`,
+      body: "Fresh listings were just added on KBTech. Tap to browse and buy now!",
+      tag: `kbtech-new-products-batch-${Date.now()}`,
+      url: "/app?mode=app",
+      type: "new-product",
+      actionLabel: "Browse",
+    },
+  ];
 }
