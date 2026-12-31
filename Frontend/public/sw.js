@@ -1,4 +1,4 @@
-const APP_VERSION = "2026.12.31.04";
+const APP_VERSION = "2026.12.31.05";
 const CACHE_NAME = `kbtech-app-shell-${APP_VERSION}`;
 const APP_SHELL = [
   "/",
