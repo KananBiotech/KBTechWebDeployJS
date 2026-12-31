@@ -210,11 +210,17 @@ export async function broadcastNewProductPush(db, listing) {
       sendPushToSubscriptions(db, guestSubs, buildNewProductPushPayload(listing, { forGuest: true })),
     ]);
 
-    return {
+    const result = {
       sent: (memberRes.sent || 0) + (guestRes.sent || 0),
       failed: (memberRes.failed || 0) + (guestRes.failed || 0),
       removed: (memberRes.removed || 0) + (guestRes.removed || 0),
+      recipients: subs.length,
     };
+    console.log(
+      `[WebPush] New product "${listing.fish_name || "fish"}" broadcast:`,
+      JSON.stringify(result),
+    );
+    return result;
   } catch (err) {
     console.warn("[WebPush] broadcastNewProductPush failed:", err?.message || err);
     return { sent: 0, failed: 0, error: String(err?.message || err) };

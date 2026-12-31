@@ -921,8 +921,8 @@ router.post("/listings", async (req, res) => {
     doc._id = result.insertedId;
     const serializedListing = serializeListing(doc);
     // Await push broadcast so Vercel serverless delivers background notifications before returning.
-    await broadcastNewProductPush(db, doc);
-    return res.status(201).json({ listing: serializedListing });
+    const pushResult = await broadcastNewProductPush(db, doc);
+    return res.status(201).json({ listing: serializedListing, push_notification: pushResult });
   } catch (err) {
     return res.status(500).json({ error: mongoErrorMessage(err) });
   }

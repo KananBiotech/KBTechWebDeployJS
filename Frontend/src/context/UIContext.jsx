@@ -58,6 +58,7 @@ export function UIProvider({ children }) {
   const [updatingApp, setUpdatingApp] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState(getNotificationPermission);
   const [notificationPref, setNotificationPref] = useState(getNotificationPreference);
+  const [backgroundPushActive, setBackgroundPushActive] = useState(false);
   const [isAppInstalled, setIsAppInstalled] = useState(() => {
     if (typeof window === "undefined") return false;
     return (
@@ -216,11 +217,33 @@ export function UIProvider({ children }) {
     return () => document.removeEventListener("visibilitychange", syncPermission);
   }, []);
 
-  // Automatically register/sync background Web Push subscription on app load & login/logout
-  // so Android & iOS phones receive notifications even when the app is completely CLOSED.
+  // Automatically register/sync background Web Push subscription on app load, login/logout,
+  // app resume, and reconnect so Android & iOS phones receive notifications even when CLOSED.
   useEffect(() => {
-    if (!notificationsEnabled) return;
-    syncWebPushSubscription().catch(() => {});
+    if (!notificationsEnabled) {
+      setBackgroundPushActive(false);
+      return;
+    }
+    let cancelled = false;
+    const syncPush = async () => {
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const res = await syncWebPushSubscription().catch(() => ({ ok: false }));
+      if (!cancelled) {
+        setBackgroundPushActive(Boolean(res?.ok));
+      }
+    };
+    syncPush();
+    const onResume = () => {
+      if (document.visibilityState === "visible") syncPush();
+    };
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("online", syncPush);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("online", syncPush);
+    };
   }, [notificationsEnabled, user?.id]);
 
   // Poll orders gently for signed-in users so sellers get notified when someone buys
@@ -359,6 +382,7 @@ export function UIProvider({ children }) {
   const disableAppNotifications = useCallback(() => {
     setNotificationPreference(false);
     setNotificationPref(false);
+    setBackgroundPushActive(false);
     unsubscribeDeviceFromWebPush().catch(() => {});
     showToast("App notifications turned off. You can re-enable them anytime.", {
       title: "Notifications muted",
@@ -381,6 +405,7 @@ export function UIProvider({ children }) {
     }
     // Prefer real server-side background Web Push so user can confirm closed-app delivery
     const pushRes = await sendServerTestPush();
+    setBackgroundPushActive(Boolean(pushRes?.ok));
     if (pushRes.ok) {
       showToast("Sent via background push — works even when the app is closed.", {
         title: "Test notification sent",
@@ -400,7 +425,12 @@ export function UIProvider({ children }) {
       renotify: true,
       force: true,
     });
-    if (ok) {
+    if (pushRes.reason === "server_not_configured") {
+      showToast(
+        "Local alert sent, but background closed-app push needs VAPID keys set in Vercel Backend.",
+        { title: "Background push pending", type: "info" },
+      );
+    } else if (ok) {
       showToast("Check your device notification bar.", { title: "Test notification sent" });
     } else {
       showToast("Could not show a system notification on this device.", {
@@ -464,6 +494,7 @@ export function UIProvider({ children }) {
       applyAppUpdate,
       notificationPermission,
       notificationsEnabled,
+      backgroundPushActive,
       enableAppNotifications,
       disableAppNotifications,
       toggleAppNotifications,
@@ -485,6 +516,7 @@ export function UIProvider({ children }) {
       applyAppUpdate,
       notificationPermission,
       notificationsEnabled,
+      backgroundPushActive,
       enableAppNotifications,
       disableAppNotifications,
       toggleAppNotifications,

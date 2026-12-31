@@ -160,6 +160,7 @@ export default function ShopApp() {
     applyAppUpdate,
     notificationPermission,
     notificationsEnabled,
+    backgroundPushActive,
     enableAppNotifications,
     toggleAppNotifications,
     sendTestNotification,
@@ -1529,14 +1530,18 @@ export default function ShopApp() {
                         <span
                           className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                             notificationsEnabled
-                              ? "bg-emerald/15 text-emerald"
+                              ? backgroundPushActive
+                                ? "bg-emerald/15 text-emerald"
+                                : "bg-amber/20 text-amber-900"
                               : notificationPermission === "denied"
                                 ? "bg-red-50 text-red-600"
                                 : "bg-ink/10 text-ink/60"
                           }`}
                         >
                           {notificationsEnabled
-                            ? "ON"
+                            ? backgroundPushActive
+                              ? "ON · Background"
+                              : "ON · App Open"
                             : notificationPermission === "denied"
                               ? "Blocked"
                               : notificationPermission === "unsupported"
