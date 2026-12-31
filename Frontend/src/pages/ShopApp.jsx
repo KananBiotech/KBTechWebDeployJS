@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bell,
+  BellOff,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -150,8 +152,20 @@ function initBuyerLocation(user) {
 
 export default function ShopApp() {
   const { user, signOut } = useAuth();
-  const { showToast, openChat, checkForAppUpdate, updateAvailable, applyAppUpdate } = useUI();
+  const {
+    showToast,
+    openChat,
+    checkForAppUpdate,
+    updateAvailable,
+    applyAppUpdate,
+    notificationPermission,
+    notificationsEnabled,
+    enableAppNotifications,
+    toggleAppNotifications,
+    sendTestNotification,
+  } = useUI();
   const navigate = useNavigate();
+  const [notifBannerDismissed, setNotifBannerDismissed] = useState(false);
 
   const [activeView, setActiveView] = useState(() => {
     if (typeof window === "undefined") return "home";
@@ -508,15 +522,24 @@ export default function ShopApp() {
     window.scrollTo({ top: 0, behavior: "smooth" });
     loadBuyerOrders();
     loadProducts();
+    const first = created[0];
+    const firstCode = first?.order?.order_code ? ` · ${first.order.order_code}` : "";
+    const firstFish = first?.order?.fish_name || first?.listing?.fish_name || "fish";
     showToast(
       created.length === 1
-        ? "Order confirmed! Opening WhatsApp with your order details."
+        ? `Order confirmed for ${firstFish}! Opening WhatsApp with your order details.`
         : `${created.length} orders confirmed! Send details to each farm below.`,
-      { title: "Order placed" },
+      {
+        title: `Order Placed${firstCode}`,
+        notify: true,
+        url: "/app?mode=app&tab=orders",
+        tag: `kbtech-order-placed-${first?.order?.id || Date.now()}`,
+        notifType: "order-placed",
+        requireInteraction: true,
+      },
     );
 
     // Automatically open WhatsApp 1st message for the first created order
-    const first = created[0];
     if (first?.order) {
       const msg = buildBuyerOrderMessage({ order: first.order });
       const waTarget =
@@ -605,6 +628,37 @@ export default function ShopApp() {
           </button>
         </div>
       </div>
+
+      {/* ── One-tap App Notification Prompt (Android/PWA) ───── */}
+      {!notifBannerDismissed && notificationPermission === "default" && (
+        <div className="border-b border-emerald/20 bg-sage/75 px-4 py-2 text-ink">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <Bell className="size-4 shrink-0 text-emerald" aria-hidden="true" />
+              <p className="truncate text-[11px] font-medium text-ink sm:text-xs">
+                Turn on notifications for order alerts &amp; app updates.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={enableAppNotifications}
+                className="h-7 rounded-full bg-ink px-3 text-[11px] font-bold text-mint transition-colors hover:bg-emerald hover:text-cream"
+              >
+                Enable
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss notification prompt"
+                onClick={() => setNotifBannerDismissed(true)}
+                className="grid size-7 place-items-center rounded-full text-ink/50 hover:bg-ink/10 hover:text-ink"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Sticky E-Commerce App Header ──────────────────────── */}
       <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/95 backdrop-blur-md">
@@ -1138,6 +1192,37 @@ export default function ShopApp() {
                   </Link>
                   <button
                     type="button"
+                    onClick={toggleAppNotifications}
+                    className="inline-flex h-10 w-full items-center justify-between rounded-xl border border-ink/12 bg-cream/60 px-3.5 text-xs font-semibold text-ink hover:border-emerald"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {notificationsEnabled ? (
+                        <Bell className="size-3.5 text-emerald" />
+                      ) : (
+                        <BellOff className="size-3.5 text-ink/45" />
+                      )}
+                      App Notifications
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        notificationsEnabled
+                          ? "bg-emerald/15 text-emerald"
+                          : notificationPermission === "denied"
+                            ? "bg-red-50 text-red-600"
+                            : "bg-ink/10 text-ink/60"
+                      }`}
+                    >
+                      {notificationsEnabled
+                        ? "ON"
+                        : notificationPermission === "denied"
+                          ? "Blocked"
+                          : notificationPermission === "unsupported"
+                            ? "N/A"
+                            : "Turn On"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={updateAvailable ? applyAppUpdate : checkForAppUpdate}
                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-emerald/25 bg-sage/50 text-xs font-semibold text-emerald hover:bg-sage"
                   >
@@ -1191,6 +1276,48 @@ export default function ShopApp() {
                     </span>
                     <ChevronRight className="size-4 text-ink/35" />
                   </Link>
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-cream/55 px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={toggleAppNotifications}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left font-semibold text-ink hover:text-emerald"
+                    >
+                      {notificationsEnabled ? (
+                        <Bell className="size-4 shrink-0 text-emerald" />
+                      ) : (
+                        <BellOff className="size-4 shrink-0 text-ink/45" />
+                      )}
+                      <span className="truncate">
+                        App Notifications{" "}
+                        <span
+                          className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            notificationsEnabled
+                              ? "bg-emerald/15 text-emerald"
+                              : notificationPermission === "denied"
+                                ? "bg-red-50 text-red-600"
+                                : "bg-ink/10 text-ink/60"
+                          }`}
+                        >
+                          {notificationsEnabled
+                            ? "ON"
+                            : notificationPermission === "denied"
+                              ? "Blocked"
+                              : notificationPermission === "unsupported"
+                                ? "N/A"
+                                : "OFF"}
+                        </span>
+                      </span>
+                    </button>
+                    {notificationPermission !== "unsupported" && (
+                      <button
+                        type="button"
+                        onClick={sendTestNotification}
+                        className="shrink-0 rounded-full border border-emerald/30 bg-white px-2.5 py-1 text-[10px] font-bold text-emerald hover:bg-emerald hover:text-cream"
+                      >
+                        Test
+                      </button>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={updateAvailable ? applyAppUpdate : checkForAppUpdate}
@@ -1902,8 +2029,19 @@ export default function ShopApp() {
             setSelectedListing(null);
             setSelectedQty(null);
           }}
-          onOrderSuccess={() => {
-            showToast("Order confirmed! Track it in My Orders.", { title: "Order placed" });
+          onOrderSuccess={(order) => {
+            const code = order?.order_code ? ` · ${order.order_code}` : "";
+            showToast(
+              `Order confirmed for ${selectedListing.fish_name}! Track it in My Orders.`,
+              {
+                title: `Order Placed${code}`,
+                notify: true,
+                url: "/app?mode=app&tab=orders",
+                tag: `kbtech-order-placed-${order?.id || Date.now()}`,
+                notifType: "order-placed",
+                requireInteraction: true,
+              },
+            );
             removeFromCart(selectedListing.id);
             loadBuyerOrders();
             loadProducts();

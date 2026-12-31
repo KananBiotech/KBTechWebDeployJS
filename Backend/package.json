@@ -19,6 +19,7 @@
     "edge-tts-universal": "^1.3.2",
     "express": "^4.21.2",
     "mongodb": "^6.12.0",
-    "unpdf": "^0.12.1"
+    "unpdf": "^0.12.1",
+    "web-push": "^4.0.0"
   }
 }

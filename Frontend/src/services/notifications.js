@@ -1,0 +1,300 @@
+import { formatINR } from "./community.js";
+
+const NOTIFICATION_PREF_KEY = "kbtech-app-notifications-enabled";
+const ORDER_SNAPSHOT_KEY = "kbtech-order-notification-snapshot";
+const UPDATE_NOTIFIED_KEY = "kbtech-update-notified-version";
+
+const STATUS_LABELS = {
+  pending: "Order Placed",
+  confirmed: "Confirmed by Farm",
+  packed: "Harvested & Packed",
+  out_for_delivery: "Out for Delivery",
+  delivered: "Delivered",
+  completed: "Delivered",
+  cancelled: "Cancelled",
+};
+
+function readableStatus(status, deliveryType) {
+  if (status === "out_for_delivery" && deliveryType === "Farm Pickup") {
+    return "Ready for Pickup";
+  }
+  if ((status === "delivered" || status === "completed") && deliveryType === "Farm Pickup") {
+    return "Picked Up";
+  }
+  return STATUS_LABELS[status] || "Updated";
+}
+
+export function isNotificationSupported() {
+  return typeof window !== "undefined" && "Notification" in window;
+}
+
+export function getNotificationPermission() {
+  if (!isNotificationSupported()) return "unsupported";
+  try {
+    return window.Notification.permission || "default";
+  } catch {
+    return "unsupported";
+  }
+}
+
+export function getNotificationPreference() {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(NOTIFICATION_PREF_KEY);
+    return raw !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setNotificationPreference(enabled) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(NOTIFICATION_PREF_KEY, enabled ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function areAppNotificationsActive() {
+  return getNotificationPermission() === "granted" && getNotificationPreference();
+}
+
+async function getReadyServiceWorkerRegistration() {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  if (window.__kbtechSwReg?.active) return window.__kbtechSwReg;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (existing?.active) return existing;
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+    ]);
+  } catch {
+    return null;
+  }
+}
+
+export async function sendAppNotification({
+  title = "KBTech",
+  body = "",
+  tag = "kbtech-general",
+  url = "/app?mode=app",
+  type = "general",
+  requireInteraction = false,
+  renotify = false,
+  actions = undefined,
+  force = false,
+} = {}) {
+  if (!force && !areAppNotificationsActive()) return false;
+  if (force && getNotificationPermission() !== "granted") return false;
+
+  const options = {
+    body: String(body || "Open KBTech to view your latest update."),
+    icon: "/kbtech-icon-192.png",
+    badge: "/kbtech-icon-192.png",
+    tag: String(tag || `kbtech-${type}`),
+    renotify: Boolean(renotify),
+    requireInteraction: Boolean(requireInteraction),
+    vibrate: [120, 60, 120],
+    data: { url, type },
+    ...(Array.isArray(actions) && actions.length ? { actions } : {}),
+  };
+
+  try {
+    const reg = await getReadyServiceWorkerRegistration();
+    if (reg && typeof reg.showNotification === "function") {
+      await reg.showNotification(title, options);
+      return true;
+    }
+  } catch {
+    // Fall back to direct Notification constructor below
+  }
+
+  try {
+    if (isNotificationSupported()) {
+      const n = new window.Notification(title, options);
+      n.onclick = () => {
+        window.focus();
+        if (url) window.location.assign(url);
+        n.close();
+      };
+      return true;
+    }
+  } catch {
+    // Ignore on platforms that require SW-only notifications (e.g. Android Chrome)
+  }
+  return false;
+}
+
+export async function requestAppNotificationPermission() {
+  if (!isNotificationSupported()) return "unsupported";
+  let permission = getNotificationPermission();
+  if (permission === "default") {
+    try {
+      permission = await window.Notification.requestPermission();
+    } catch {
+      permission = "denied";
+    }
+  }
+  if (permission === "granted") {
+    setNotificationPreference(true);
+    await sendAppNotification({
+      title: "KBTech Notifications Enabled",
+      body: "You'll get instant alerts for orders, tracking updates, and app updates.",
+      tag: "kbtech-notifications-welcome",
+      url: "/app?mode=app",
+      type: "welcome",
+      force: true,
+    });
+  }
+  return permission;
+}
+
+export async function queryServiceWorkerVersion(worker) {
+  if (!worker || typeof MessageChannel === "undefined") return "";
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v) => {
+      if (settled) return;
+      settled = true;
+      resolve(v || "");
+    };
+    try {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => finish(String(event.data?.version || ""));
+      worker.postMessage({ type: "GET_VERSION" }, [channel.port2]);
+      setTimeout(() => finish(""), 1000);
+    } catch {
+      finish("");
+    }
+  });
+}
+
+export async function notifyAppUpdateAvailable(version = "") {
+  const versionKey = String(version || "latest").trim() || "latest";
+  try {
+    const already = window.localStorage.getItem(UPDATE_NOTIFIED_KEY);
+    if (already === versionKey) return false;
+  } catch {
+    // ignore storage errors
+  }
+
+  const sent = await sendAppNotification({
+    title: "New KBTech App Update Available",
+    body: version
+      ? `Version ${version} is ready. Tap to update now for the latest features.`
+      : "A new version of KBTech is ready. Tap to update now.",
+    tag: "kbtech-app-update",
+    url: "/app?mode=app&update=1",
+    type: "app-update",
+    requireInteraction: true,
+    renotify: true,
+    actions: [{ action: "update", title: "Update Now" }],
+  });
+
+  if (sent) {
+    try {
+      window.localStorage.setItem(UPDATE_NOTIFIED_KEY, versionKey);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return sent;
+}
+
+export function clearOrderNotificationSnapshot() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ORDER_SNAPSHOT_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Compares latest buyer & seller orders against the stored snapshot.
+ * Returns notification events for:
+ *  - New buyer orders arriving for the seller ("when any user buy")
+ *  - Order status updates for the buyer (Confirmed, Packed, Out for Delivery, Delivered, Cancelled)
+ *  - Cancellations arriving for the seller
+ */
+export function diffAndBuildOrderNotifications({
+  userId,
+  buyerOrders = [],
+  sellerOrders = [],
+}) {
+  if (!userId || typeof window === "undefined") return [];
+
+  let stored = null;
+  try {
+    const raw = window.localStorage.getItem(ORDER_SNAPSHOT_KEY);
+    if (raw) stored = JSON.parse(raw);
+  } catch {
+    stored = null;
+  }
+
+  const prevMap = stored && stored.userId === String(userId) && stored.orders ? stored.orders : null;
+  const nextMap = {};
+  const events = [];
+
+  for (const order of buyerOrders) {
+    const id = String(order.id || order.order_code || "");
+    if (!id) continue;
+    const status = String(order.status || "pending");
+    nextMap[`b:${id}`] = status;
+
+    if (prevMap && prevMap[`b:${id}`] && prevMap[`b:${id}`] !== status) {
+      const label = readableStatus(status, order.delivery_type);
+      const code = order.order_code || id.slice(-6).toUpperCase();
+      events.push({
+        title: `Order ${code} · ${label}`,
+        body: `${order.fish_name || "Your item"} (${order.quantity} ${order.unit || "kg"}) is now ${label}.`,
+        tag: `kbtech-order-b-${id}-${status}`,
+        url: "/app?mode=app&tab=orders",
+        type: "order-update",
+      });
+    }
+  }
+
+  for (const order of sellerOrders) {
+    const id = String(order.id || order.order_code || "");
+    if (!id) continue;
+    const status = String(order.status || "pending");
+    nextMap[`s:${id}`] = status;
+
+    if (prevMap) {
+      const prevStatus = prevMap[`s:${id}`];
+      const code = order.order_code || id.slice(-6).toUpperCase();
+      if (!prevStatus && status === "pending") {
+        events.push({
+          title: `New Order · ${code}`,
+          body: `${order.buyer_name || "A buyer"} ordered ${order.quantity} ${order.unit || "kg"} ${order.fish_name || "fish"} (${formatINR(order.total_price)}).`,
+          tag: `kbtech-order-s-new-${id}`,
+          url: "/community",
+          type: "new-order",
+          requireInteraction: true,
+        });
+      } else if (prevStatus && prevStatus !== status && status === "cancelled") {
+        events.push({
+          title: `Order Cancelled · ${code}`,
+          body: `${order.buyer_name || "Buyer"} cancelled ${order.fish_name || "the order"}.`,
+          tag: `kbtech-order-s-cancel-${id}`,
+          url: "/community",
+          type: "order-cancelled",
+        });
+      }
+    }
+  }
+
+  try {
+    window.localStorage.setItem(
+      ORDER_SNAPSHOT_KEY,
+      JSON.stringify({ userId: String(userId), orders: nextMap }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+
+  return events;
+}

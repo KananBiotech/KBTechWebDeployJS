@@ -314,7 +314,12 @@ export default function Community() {
     try {
       await updateCommunityOrderStatus(orderId, statusOrPayload);
       const label = typeof statusOrPayload === "string" ? statusOrPayload : statusOrPayload?.status;
-      showToast(`Order tracking updated${label ? ` (${label})` : ""}.`, { title: "Order updated" });
+      showToast(`Order tracking updated${label ? ` (${label})` : ""}.`, {
+        title: "Order updated",
+        notify: true,
+        url: "/community",
+        notifType: "order-update",
+      });
       loadOrders();
     } catch (err) {
       showToast(err.message || "Could not update order.", { title: "Error" });
@@ -938,8 +943,16 @@ export default function Community() {
         <ListingDetailModal
           listing={selectedListing}
           onClose={() => setSelectedListing(null)}
-          onOrderSuccess={() => {
-            showToast("Order confirmed! Track live updates in My Orders.", { title: "Order placed" });
+          onOrderSuccess={(order) => {
+            const code = order?.order_code ? ` · ${order.order_code}` : "";
+            showToast("Order confirmed! Track live updates in My Orders.", {
+              title: `Order Placed${code}`,
+              notify: true,
+              url: "/app?mode=app&tab=orders",
+              tag: `kbtech-order-placed-${order?.id || Date.now()}`,
+              notifType: "order-placed",
+              requireInteraction: true,
+            });
             loadOrders();
             loadMarket();
           }}

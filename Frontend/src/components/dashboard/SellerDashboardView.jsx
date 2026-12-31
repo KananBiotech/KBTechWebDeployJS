@@ -26,8 +26,10 @@ import {
   updateCommunityListing,
   updateCommunityOrderStatus,
 } from "../../services/community.js";
+import { useUI } from "../../context/UIContext.jsx";
 
 export default function SellerDashboardView({ user, onUnauthorized }) {
+  const { showToast } = useUI();
   const [subTab, setSubTab] = useState("orders"); // orders | listings | sell
   const [summary, setSummary] = useState(null);
   const [listings, setListings] = useState([]);
@@ -76,6 +78,12 @@ export default function SellerDashboardView({ user, onUnauthorized }) {
     try {
       await updateCommunityOrderStatus(orderId, payload);
       flashNotice("Order tracking updated and shared with the buyer.");
+      showToast("Order tracking updated and sent to the buyer.", {
+        title: "Order updated",
+        notify: true,
+        url: "/dashboard",
+        notifType: "order-update",
+      });
       await loadAll();
     } catch (err) {
       if (onUnauthorized?.(err)) return;

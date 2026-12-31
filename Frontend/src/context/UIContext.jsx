@@ -1,5 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { CircleAlert, CircleCheck, Info, RefreshCw, X } from "lucide-react";
+import { useAuth } from "./AuthContext.jsx";
+import { fetchCommunityOrders } from "../services/community.js";
+import {
+  clearOrderNotificationSnapshot,
+  diffAndBuildOrderNotifications,
+  getNotificationPermission,
+  getNotificationPreference,
+  notifyAppUpdateAvailable,
+  queryServiceWorkerVersion,
+  requestAppNotificationPermission,
+  sendAppNotification,
+  setNotificationPreference,
+} from "../services/notifications.js";
 
 const UIContext = createContext(null);
 const APP_MODE_KEY = "kbtech-app-mode";
@@ -27,6 +41,8 @@ function detectInitialAppMode() {
 }
 
 export function UIProvider({ children }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
   const [toast, setToast] = useState(null);
@@ -35,6 +51,8 @@ export function UIProvider({ children }) {
   const [waitingWorker, setWaitingWorker] = useState(null);
   const [updateBannerOpen, setUpdateBannerOpen] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState(getNotificationPermission);
+  const [notificationPref, setNotificationPref] = useState(getNotificationPreference);
   const [isAppInstalled, setIsAppInstalled] = useState(() => {
     if (typeof window === "undefined") return false;
     return (
@@ -43,41 +61,13 @@ export function UIProvider({ children }) {
     );
   });
   const toastTimer = useRef(null);
+  const checkingOrdersRef = useRef(false);
+
+  const notificationsEnabled = notificationPermission === "granted" && notificationPref;
 
   const isIos = useMemo(() => {
     if (typeof window === "undefined") return false;
     return /iphone|ipad|ipod/i.test(window.navigator.userAgent || "");
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onBeforeInstall = (e) => {
-      e.preventDefault();
-      setDeferredInstallPrompt(e);
-    };
-    const onAppInstalled = () => {
-      setIsAppInstalled(true);
-      setDeferredInstallPrompt(null);
-    };
-    const onUpdateAvailable = (e) => {
-      const reg = e?.detail || window.__kbtechSwReg;
-      if (reg?.waiting) {
-        setWaitingWorker(reg.waiting);
-        setUpdateBannerOpen(true);
-      }
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onAppInstalled);
-    window.addEventListener("kbtech:update-available", onUpdateAvailable);
-    if (window.__kbtechSwReg?.waiting) {
-      setWaitingWorker(window.__kbtechSwReg.waiting);
-      setUpdateBannerOpen(true);
-    }
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onAppInstalled);
-      window.removeEventListener("kbtech:update-available", onUpdateAvailable);
-    };
   }, []);
 
   const openChat = useCallback((draft = "") => {
@@ -94,41 +84,37 @@ export function UIProvider({ children }) {
   const showToast = useCallback((message, options = {}) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     const id = Date.now();
-    const { title = "Notification", type = "success", duration = 6500 } = options;
+    const {
+      title = "Notification",
+      type = "success",
+      duration = 6500,
+      notify = false,
+      url = "/app?mode=app",
+      tag,
+      notifType = "general",
+      requireInteraction = false,
+    } = options;
     setToast({ id, title, message, type });
     toastTimer.current = setTimeout(() => {
       setToast((current) => (current?.id === id ? null : current));
       toastTimer.current = null;
     }, duration);
+
+    if (notify) {
+      sendAppNotification({
+        title,
+        body: message,
+        tag: tag || `kbtech-${notifType}-${id}`,
+        url,
+        type: notifType,
+        requireInteraction,
+      }).catch(() => {});
+    }
   }, []);
 
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
-
-  const checkForAppUpdate = useCallback(async () => {
-    try {
-      const reg = window.__kbtechSwReg || (await navigator.serviceWorker?.getRegistration?.());
-      if (!reg) {
-        showToast("You're on the latest version.", { title: "App up to date", type: "info" });
-        return false;
-      }
-      await reg.update();
-      if (reg.waiting) {
-        setWaitingWorker(reg.waiting);
-        setUpdateBannerOpen(true);
-        return true;
-      }
-      showToast("Your KBTech app is already up to date.", { title: "Up to date" });
-      return false;
-    } catch {
-      showToast("Could not check for updates right now. Try again online.", {
-        title: "Update check",
-        type: "info",
-      });
-      return false;
-    }
-  }, [showToast]);
 
   const applyAppUpdate = useCallback(async () => {
     setUpdatingApp(true);
@@ -149,6 +135,218 @@ export function UIProvider({ children }) {
       window.location.reload();
     }
   }, [waitingWorker]);
+
+  const handleUpdateReady = useCallback(async (worker) => {
+    if (!worker) return;
+    setWaitingWorker(worker);
+    setUpdateBannerOpen(true);
+    const version = await queryServiceWorkerVersion(worker);
+    await notifyAppUpdateAvailable(version);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+      showToast("KBTech App installed! Enable notifications for order & update alerts.", {
+        title: "App Installed",
+        notify: true,
+        url: "/app?mode=app",
+        notifType: "installed",
+      });
+    };
+    const onUpdateAvailable = (e) => {
+      const reg = e?.detail || window.__kbtechSwReg;
+      if (reg?.waiting) {
+        handleUpdateReady(reg.waiting);
+      }
+    };
+    const onSwMessage = (event) => {
+      if (event.data?.type === "KBTECH_APPLY_UPDATE") {
+        applyAppUpdate();
+      } else if (event.data?.type === "KBTECH_NAVIGATE" && event.data?.url) {
+        try {
+          const parsed = new URL(event.data.url, window.location.origin);
+          if (parsed.origin === window.location.origin) {
+            navigate(`${parsed.pathname}${parsed.search}`);
+          }
+        } catch {
+          // ignore malformed URL
+        }
+      }
+    };
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    window.addEventListener("kbtech:update-available", onUpdateAvailable);
+    navigator.serviceWorker?.addEventListener("message", onSwMessage);
+
+    if (window.__kbtechSwReg?.waiting) {
+      handleUpdateReady(window.__kbtechSwReg.waiting);
+    }
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+      window.removeEventListener("kbtech:update-available", onUpdateAvailable);
+      navigator.serviceWorker?.removeEventListener("message", onSwMessage);
+    };
+  }, [applyAppUpdate, handleUpdateReady, navigate, showToast]);
+
+  // Sync permission state when returning to the app (e.g., after changing Android settings)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncPermission = () => setNotificationPermission(getNotificationPermission());
+    document.addEventListener("visibilitychange", syncPermission);
+    return () => document.removeEventListener("visibilitychange", syncPermission);
+  }, []);
+
+  // Poll orders gently for signed-in users so sellers get notified when someone buys
+  // and buyers get notified when order status changes.
+  useEffect(() => {
+    if (!user?.id) {
+      clearOrderNotificationSnapshot();
+      return;
+    }
+
+    let cancelled = false;
+    const checkOrdersForNotifications = async () => {
+      if (cancelled || checkingOrdersRef.current) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      checkingOrdersRef.current = true;
+      try {
+        const data = await fetchCommunityOrders("all");
+        if (cancelled) return;
+        const events = diffAndBuildOrderNotifications({
+          userId: user.id,
+          buyerOrders: data?.buyer_orders || [],
+          sellerOrders: data?.seller_orders || [],
+        });
+        for (const ev of events) {
+          showToast(ev.body, {
+            title: ev.title,
+            type: ev.type === "order-cancelled" ? "info" : "success",
+            notify: true,
+            url: ev.url,
+            tag: ev.tag,
+            notifType: ev.type,
+            requireInteraction: Boolean(ev.requireInteraction),
+          });
+        }
+      } catch {
+        // Silent background check; ignore transient offline errors
+      } finally {
+        checkingOrdersRef.current = false;
+      }
+    };
+
+    checkOrdersForNotifications();
+    const interval = window.setInterval(checkOrdersForNotifications, 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") checkOrdersForNotifications();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", checkOrdersForNotifications);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", checkOrdersForNotifications);
+    };
+  }, [showToast, user?.id]);
+
+  const enableAppNotifications = useCallback(async () => {
+    const result = await requestAppNotificationPermission();
+    setNotificationPermission(result);
+    if (result === "granted") {
+      setNotificationPref(true);
+      showToast("You'll receive alerts for orders, updates, and app updates.", {
+        title: "App notifications enabled",
+      });
+    } else if (result === "denied") {
+      showToast(
+        "Notifications are blocked in browser settings. Enable them for KBTech in your phone settings.",
+        { title: "Notifications blocked", type: "info" },
+      );
+    } else if (result === "unsupported") {
+      showToast("This browser does not support system notifications.", {
+        title: "Not supported",
+        type: "info",
+      });
+    }
+    return result;
+  }, [showToast]);
+
+  const disableAppNotifications = useCallback(() => {
+    setNotificationPreference(false);
+    setNotificationPref(false);
+    showToast("App notifications turned off. You can re-enable them anytime.", {
+      title: "Notifications muted",
+      type: "info",
+    });
+  }, [showToast]);
+
+  const toggleAppNotifications = useCallback(async () => {
+    if (notificationsEnabled) {
+      disableAppNotifications();
+      return "disabled";
+    }
+    return enableAppNotifications();
+  }, [disableAppNotifications, enableAppNotifications, notificationsEnabled]);
+
+  const sendTestNotification = useCallback(async () => {
+    if (getNotificationPermission() !== "granted") {
+      const perm = await enableAppNotifications();
+      return perm === "granted";
+    }
+    const ok = await sendAppNotification({
+      title: "KBTech Test Notification",
+      body: "Notifications are working! You'll get alerts for orders & app updates.",
+      tag: "kbtech-test-notification",
+      url: "/app?mode=app",
+      type: "test",
+      renotify: true,
+      force: true,
+    });
+    if (ok) {
+      showToast("Check your device notification bar.", { title: "Test notification sent" });
+    } else {
+      showToast("Could not show a system notification on this device.", {
+        title: "Notification test",
+        type: "info",
+      });
+    }
+    return ok;
+  }, [enableAppNotifications, showToast]);
+
+  const checkForAppUpdate = useCallback(async () => {
+    try {
+      const reg = window.__kbtechSwReg || (await navigator.serviceWorker?.getRegistration?.());
+      if (!reg) {
+        showToast("You're on the latest version.", { title: "App up to date", type: "info" });
+        return false;
+      }
+      await reg.update();
+      if (reg.waiting) {
+        await handleUpdateReady(reg.waiting);
+        return true;
+      }
+      showToast("Your KBTech app is already up to date.", { title: "Up to date" });
+      return false;
+    } catch {
+      showToast("Could not check for updates right now. Try again online.", {
+        title: "Update check",
+        type: "info",
+      });
+      return false;
+    }
+  }, [handleUpdateReady, showToast]);
 
   const promptInstallApp = useCallback(async () => {
     if (!deferredInstallPrompt) return { outcome: "unavailable" };
@@ -178,6 +376,12 @@ export function UIProvider({ children }) {
       updateAvailable: Boolean(waitingWorker),
       checkForAppUpdate,
       applyAppUpdate,
+      notificationPermission,
+      notificationsEnabled,
+      enableAppNotifications,
+      disableAppNotifications,
+      toggleAppNotifications,
+      sendTestNotification,
     }),
     [
       chatOpen,
@@ -193,6 +397,12 @@ export function UIProvider({ children }) {
       waitingWorker,
       checkForAppUpdate,
       applyAppUpdate,
+      notificationPermission,
+      notificationsEnabled,
+      enableAppNotifications,
+      disableAppNotifications,
+      toggleAppNotifications,
+      sendTestNotification,
     ],
   );
 

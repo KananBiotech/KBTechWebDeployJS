@@ -1,4 +1,4 @@
-const APP_VERSION = "2026.12.30.16";
+const APP_VERSION = "2026.12.31.01";
 const CACHE_NAME = `kbtech-app-shell-${APP_VERSION}`;
 const APP_SHELL = [
   "/",
@@ -35,6 +35,30 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function displayAppNotification(payload = {}) {
+  const title = String(payload.title || "KBTech");
+  const url = String(payload.url || "/app?mode=app");
+  const type = String(payload.type || "general");
+  const options = {
+    body: String(payload.body || "Open KBTech to view your latest update."),
+    icon: payload.icon || "/kbtech-icon-192.png",
+    badge: payload.badge || "/kbtech-icon-192.png",
+    tag: payload.tag || `kbtech-${type}`,
+    renotify: Boolean(payload.renotify),
+    requireInteraction: Boolean(payload.requireInteraction),
+    vibrate: [120, 60, 120],
+    data: { url, type, version: payload.version || APP_VERSION },
+    ...(Array.isArray(payload.actions) && payload.actions.length
+      ? { actions: payload.actions }
+      : {}),
+  };
+  try {
+    await self.registration.showNotification(title, options);
+  } catch {
+    // Ignore notification errors if permission was revoked
+  }
+}
+
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") {
     self.skipWaiting();
@@ -42,6 +66,61 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "GET_VERSION" && event.ports?.[0]) {
     event.ports[0].postMessage({ version: APP_VERSION });
   }
+  if (event.data?.type === "SHOW_NOTIFICATION" && event.data?.payload) {
+    event.waitUntil(displayAppNotification(event.data.payload));
+  }
+});
+
+// Ready for Web Push server notifications (order alerts, app updates, promos)
+self.addEventListener("push", (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { title: "KBTech", body: event.data.text() };
+    }
+  }
+  event.waitUntil(displayAppNotification(payload));
+});
+
+// Handle tapping a notification on Android / Desktop
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const targetUrl = String(data.url || "/app?mode=app");
+  const notifType = String(data.type || "general");
+  const isUpdateAction = notifType === "app-update" || event.action === "update";
+
+  if (isUpdateAction && self.registration.waiting) {
+    try {
+      self.registration.waiting.postMessage({ type: "SKIP_WAITING" });
+    } catch {
+      // Fallback handled by client message below
+    }
+  }
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if ("focus" in client) {
+            client.focus();
+            if (isUpdateAction) {
+              client.postMessage({ type: "KBTECH_APPLY_UPDATE" });
+            } else if (targetUrl) {
+              client.postMessage({ type: "KBTECH_NAVIGATE", url: targetUrl });
+            }
+            return;
+          }
+        }
+        if (self.clients.openWindow) {
+          const openTarget = isUpdateAction ? "/app?mode=app&update=1" : targetUrl;
+          return self.clients.openWindow(openTarget);
+        }
+      }),
+  );
 });
 
 self.addEventListener("fetch", (event) => {

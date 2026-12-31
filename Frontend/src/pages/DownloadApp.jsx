@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import {
   ArrowUpRight,
+  Bell,
   CheckCircle2,
   Download,
   Laptop,
@@ -37,6 +38,11 @@ const FEATURES = [
     body: "Follow every stage from Order Placed and Packed to Ready for Pickup or Out for Delivery.",
   },
   {
+    icon: Bell,
+    title: "Instant App Notifications",
+    body: "Get Android alerts when someone buys, when order status changes, and whenever an app update is ready.",
+  },
+  {
     icon: Sprout,
     title: "Farm Management Hub",
     body: "Weather & tasks, feed calculation, fish stock, pond health, fish health, and AI Fish Doctor in one app.",
@@ -44,7 +50,17 @@ const FEATURES = [
 ];
 
 export default function DownloadApp() {
-  const { canInstallApp, isAppInstalled, isIos, promptInstallApp, showToast } = useUI();
+  const {
+    canInstallApp,
+    isAppInstalled,
+    isIos,
+    promptInstallApp,
+    showToast,
+    notificationsEnabled,
+    notificationPermission,
+    enableAppNotifications,
+    sendTestNotification,
+  } = useUI();
   const guideRef = useRef(null);
   const isInsecureLan =
     typeof window !== "undefined" &&
@@ -250,14 +266,28 @@ export default function DownloadApp() {
                   </li>
                 </ol>
               </div>
-              <button
-                type="button"
-                onClick={handleInstallClick}
-                className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-xs font-bold text-mint transition-colors hover:bg-emerald hover:text-cream"
-              >
-                <Download className="size-4" aria-hidden="true" />
-                {canInstallApp ? "Install on Android" : "Install via Browser"}
-              </button>
+              <div className="mt-6 space-y-2">
+                <button
+                  type="button"
+                  onClick={handleInstallClick}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-xs font-bold text-mint transition-colors hover:bg-emerald hover:text-cream"
+                >
+                  <Download className="size-4" aria-hidden="true" />
+                  {canInstallApp ? "Install on Android" : "Install via Browser"}
+                </button>
+                <button
+                  type="button"
+                  onClick={notificationsEnabled ? sendTestNotification : enableAppNotifications}
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald/30 bg-sage/60 px-4 text-[11px] font-bold text-emerald transition-colors hover:bg-emerald hover:text-cream"
+                >
+                  <Bell className="size-3.5" aria-hidden="true" />
+                  {notificationsEnabled
+                    ? "Notifications On · Send Test"
+                    : notificationPermission === "denied"
+                      ? "Notifications Blocked (Enable in Settings)"
+                      : "Enable Order & Update Notifications"}
+                </button>
+              </div>
             </div>
 
             {/* Windows .exe */}
@@ -331,7 +361,7 @@ export default function DownloadApp() {
             <h2 className="text-2xl font-bold tracking-tight text-ink">
               Inside the KBTech App
             </h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((item) => {
                 const Icon = item.icon;
                 return (
