@@ -5,6 +5,17 @@ import aiRouter from "./routes/ai.js";
 import dashboardRouter from "./routes/dashboard.js";
 import voiceRouter from "./routes/voice.js";
 import communityRouter from "./routes/community.js";
+import ragRouter from "./routes/rag.js";
+import {
+  configuredGeminiKeyEntries as configuredRagKeyEntries,
+  getEmbeddingDimensions,
+  getEmbeddingModel,
+  getGenerationModel as getRagGenerationModel,
+} from "./rag/geminiClient.js";
+import {
+  configuredGeminiKeyEntries as configuredVoiceKeyEntries,
+  getGenerationModel as getVoiceGenerationModel,
+} from "./voice/geminiVoice.js";
 
 const app = express();
 
@@ -29,24 +40,49 @@ app.use(
 app.use(express.json({ limit: "4mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-// Health check
-app.get("/", (_req, res) => {
-  res.json({ status: "ok", service: "KBTechBackend", runtime: "node" });
-});
-app.head("/", (_req, res) => {
-  res.status(200).end();
-});
-app.get("/health", (_req, res) => {
-  res.json({ status: "ok", service: "KBTechBackend", runtime: "node" });
-});
+function healthPayload() {
+  return {
+    status: "ok",
+    service: "KBTechUnifiedBackend",
+    company: "Kanan Biotech Private Limited",
+    runtime: "node",
+    modules: {
+      backend: { status: "ok", mongodb_configured: Boolean(process.env.MONGODB_URI) },
+      rag: {
+        status: "ok",
+        service: "RagBackendAI",
+        generation_model: getRagGenerationModel(),
+        embedding_model: getEmbeddingModel(),
+        embedding_dimensions: getEmbeddingDimensions(),
+        configured_keys: configuredRagKeyEntries().length,
+        rag_mongodb_configured: Boolean(process.env.RAG_MONGODB_URI),
+      },
+      voice: {
+        status: "ok",
+        service: "AI-VoiceAssistantDoctor",
+        generation_model: getVoiceGenerationModel(),
+        configured_keys: configuredVoiceKeyEntries().length,
+      },
+    },
+  };
+}
 
-// Routes (Express matches both with and without trailing slash by default)
+// Health check
+app.get("/", (_req, res) => res.json(healthPayload()));
+app.head("/", (_req, res) => res.status(200).end());
+app.get("/health", (_req, res) => res.json(healthPayload()));
+app.get("/favicon.ico", (_req, res) => res.status(204).end());
+
+// Unified Routes (Express matches both with and without trailing slash by default)
 app.use("/api/auth", authRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/voice", voiceRouter);
 app.use("/api/community", communityRouter);
 app.post("/api/contact", contactSubmit);
+
+// Direct RagBackendAI routes (/api/chat, /api/status)
+app.use("/api", ragRouter);
 
 // 404 handler
 app.use((_req, res) => {

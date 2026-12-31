@@ -28,6 +28,7 @@ async function ensureIndexes(db) {
     db.collection("sessions").createIndex({ token: 1 }, { unique: true }),
     db.collection("sessions").createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
     db.collection("chat_messages").createIndex({ user_id: 1, created_at: -1 }),
+    db.collection("ai_requests").createIndex({ user_id: 1, created_at: -1 }),
     db.collection("seasonal_disease_advice").createIndex({ date: 1, season: 1 }, { unique: true }),
     db.collection("email_otps").createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
     db.collection("password_resets").createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),

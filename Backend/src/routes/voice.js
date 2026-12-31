@@ -1,73 +1,91 @@
 import { Router } from "express";
-import { authenticatedUser, formatDateYYYYMMDD, toIsoOrNull } from "../lib/authUtils.js";
+import { authenticatedUser, formatDateYYYYMMDD } from "../lib/authUtils.js";
 import { getDatabase, mongoErrorMessage } from "../lib/mongo.js";
 import { fetchLiveWeather } from "../lib/weather.js";
+import { resolveServerUrl } from "../rag/service.js";
+import { AIVoiceGuideAssistant } from "../voice/assistant.js";
+import {
+  configuredGeminiKeyEntries as configuredVoiceKeyEntries,
+  getGenerationModel as getVoiceGenerationModel,
+  parseImageDataUrl,
+} from "../voice/geminiVoice.js";
+import {
+  deleteChatSession,
+  getChatSession,
+  listChatSessions,
+} from "../voice/memoryStore.js";
+import { getMaleVoice, synthesizeMaleSpeech } from "../voice/tts.js";
 import { serializeActivity } from "./dashboard.js";
 
 const router = Router();
+const assistant = new AIVoiceGuideAssistant();
 
-function voiceBackendUrl() {
-  const raw = (process.env.VOICE_BACKEND_URL || "http://127.0.0.1:8002").replace(/\/+$/, "");
-  // Avoid Node/Windows IPv6 ::1 vs 0.0.0.0 mismatch for local development.
-  return raw.replace(/^http:\/\/localhost(?=[:/]|$)/i, "http://127.0.0.1");
+export function voiceHealthPayload() {
+  const endpoint = String(
+    process.env["AI_VoiceAssistantDoctor_APP_SCRIPT_URL"] || process.env.APP_SCRIPT_URL || "",
+  ).trim();
+  const secret = String(
+    process.env["AI_VoiceAssistantDoctor_APP_SCRIPT_SECRET"] ||
+      process.env.APP_SCRIPT_SECRET ||
+      "",
+  ).trim();
+  const adminEmail = String(
+    process.env["AI_VoiceAssistantDoctor_ADMIN_EMAIL"] || process.env.ADMIN_EMAIL || "",
+  ).trim();
+
+  return {
+    status: "ok",
+    service: "AI-VoiceAssistantDoctor",
+    company: "Kanan Biotech Private Limited",
+    provider: "gemini",
+    runtime: "node",
+    generation_model: getVoiceGenerationModel(),
+    configured_keys: configuredVoiceKeyEntries().length,
+    alerts_configured: Boolean(endpoint && secret && adminEmail),
+    mongodb_configured: Boolean(process.env.MONGODB_URI),
+  };
 }
 
-function voiceHeaders(req) {
-  const headers = { "Content-Type": "application/json" };
-  const auth = String(req.headers.authorization || "").trim();
-  if (auth) headers.Authorization = auth;
-  const secret = String(process.env.VOICE_INTERNAL_SECRET || "").trim();
-  if (secret) headers["X-Voice-Service-Secret"] = secret;
-  return headers;
-}
-
-async function fetchWithTimeout(url, options, timeoutMs = 45000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
+router.get("/health", (_req, res) => res.json(voiceHealthPayload()));
 
 router.post("/ask", async (req, res) => {
-  const voiceUrl = voiceBackendUrl();
   try {
     const user = await authenticatedUser(req);
     if (!user) {
       return res.status(401).json({ error: "Please sign in to use the AI Voice Guide." });
     }
 
-    const rawQuestion = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+    const data = req.body || {};
+    const rawQuestion = typeof data.question === "string" ? data.question.trim() : "";
     const rawImage =
-      typeof req.body?.image === "string"
-        ? req.body.image.trim()
-        : typeof req.body?.image_data_url === "string"
-          ? req.body.image_data_url.trim()
+      typeof data.image === "string"
+        ? data.image.trim()
+        : typeof data.image_data_url === "string"
+          ? data.image_data_url.trim()
           : "";
 
-    if (!rawQuestion && !rawImage) {
+    let imageData = null;
+    if (rawImage) {
+      try {
+        imageData = parseImageDataUrl(rawImage);
+      } catch (imgErr) {
+        return res.status(400).json({ error: imgErr.message || "Invalid image upload." });
+      }
+    }
+
+    if (!rawQuestion && !imageData) {
       return res.status(400).json({ error: "Please enter a question or upload a photo." });
     }
     if (rawQuestion.length > 1500) {
       return res.status(400).json({ error: "Question must not exceed 1500 characters." });
     }
-    if (rawImage) {
-      if (!/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(rawImage)) {
-        return res.status(400).json({ error: "Only JPG, PNG, or WebP images are supported." });
-      }
-      if (rawImage.length > 1_600_000) {
-        return res.status(400).json({ error: "Image is too large. Please upload a smaller photo." });
-      }
-    }
 
-    const rawLang = String(req.body?.language || "en").trim().toLowerCase();
+    const rawLang = String(data.language || "en").trim().toLowerCase();
     const language = rawLang === "bn" || rawLang === "hi" ? rawLang : "en";
-    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
+    const history = Array.isArray(data.history) ? data.history.slice(-6) : [];
     let weatherContext =
-      req.body?.weather && typeof req.body.weather === "object" && !Array.isArray(req.body.weather)
-        ? req.body.weather
+      data.weather && typeof data.weather === "object" && !Array.isArray(data.weather)
+        ? data.weather
         : null;
 
     const db = await getDatabase();
@@ -88,37 +106,23 @@ router.post("/ask", async (req, res) => {
       }
     }
 
-    const rawSessionId = typeof req.body?.session_id === "string" ? req.body.session_id.trim() : "";
+    const rawSessionId = typeof data.session_id === "string" ? data.session_id.trim() : "";
 
-    const upstream = await fetchWithTimeout(
-      `${voiceUrl}/api/voice/ask/`,
-      {
-        method: "POST",
-        headers: voiceHeaders(req),
-        body: JSON.stringify({
-          user_id: user.id,
-          farmer_name: user.name,
-          question: rawQuestion,
-          language,
-          weather: weatherContext,
-          activities: activitiesContext,
-          history,
-          ...(rawSessionId ? { session_id: rawSessionId } : {}),
-          ...(rawImage ? { image: rawImage } : {}),
-        }),
-      },
-      rawImage ? 90000 : 60000,
-    );
+    const result = await assistant.answer({
+      db,
+      userId: user.id,
+      farmerName: user.name,
+      question: rawQuestion,
+      language,
+      weatherContext,
+      activitiesContext,
+      history,
+      imageData,
+      sessionId: rawSessionId || null,
+      serverUrl: resolveServerUrl(req),
+    });
+    result.farmer_name = user.name;
 
-    const contentType = upstream.headers.get("content-type") || "";
-    const payload = contentType.includes("application/json")
-      ? await upstream.json().catch(() => ({}))
-      : {};
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({
-        error: payload.error || "AI Voice Assistant backend error.",
-      });
-    }
     // Keep internal Google Drive storage details private (hidden from end users).
     const {
       drive_upload: _driveUpload,
@@ -127,119 +131,51 @@ router.post("/ask", async (req, res) => {
       has_disease: _hasDisease,
       is_fish_image: _isFishImage,
       ...publicPayload
-    } = payload;
+    } = result;
     return res.json(publicPayload);
   } catch (err) {
-    if (err?.name === "AbortError") {
-      return res.status(504).json({
-        error: "Fish Doctor took too long to respond. Please try again in a moment.",
-      });
-    }
-    if (err?.cause?.code || /fetch failed/i.test(err?.message || "")) {
-      return res.status(502).json({
-        error: `Fish Doctor voice server (${voiceUrl}) is unreachable. Please make sure AI-VoiceAssistantDoctor is running on port 8002.`,
-      });
-    }
-    return res.status(500).json({ error: mongoErrorMessage(err) });
+    const msg = String(err?.message || err);
+    const isOverload = /high demand|temporarily busy|unavailable|http 503|overloaded/i.test(msg);
+    const isUpstream =
+      isOverload || /gemini|voice response|no gemini|no voice gemini|quota|rate limit|http 429|http 5\d\d/i.test(msg);
+    const status = isOverload ? 503 : isUpstream ? 502 : 500;
+    return res.status(status).json({ error: isUpstream ? msg : mongoErrorMessage(err) });
   }
 });
 
 async function handleVoiceHistory(req, res) {
-  let user = null;
   try {
-    user = await authenticatedUser(req);
+    const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required." });
 
-    const voiceUrl = voiceBackendUrl();
-    const headers = voiceHeaders(req);
-    let upstream;
+    const db = await getDatabase();
     if (req.method === "DELETE") {
-      const qs = new URLSearchParams({ user_id: user.id });
-      upstream = await fetchWithTimeout(
-        `${voiceUrl}/api/voice/history/?${qs}`,
-        { method: "DELETE", headers },
-        15000,
-      );
-    } else {
-      const qs = new URLSearchParams({
-        user_id: user.id,
-        language: String(req.query?.language || "all"),
-        limit: String(req.query?.limit || "40"),
-      });
-      upstream = await fetchWithTimeout(
-        `${voiceUrl}/api/voice/history/?${qs}`,
-        { method: "GET", headers },
-        15000,
-      );
+      await Promise.all([
+        db.collection("voice_chat_sessions").deleteMany({ user_id: user.id }),
+        db.collection("voice_qa_memory").deleteMany({ user_id: user.id }),
+      ]);
+      return res.json({ status: "cleared" });
     }
 
-    const contentType = upstream.headers.get("content-type") || "";
-    const payload = contentType.includes("application/json")
-      ? await upstream.json().catch(() => ({}))
-      : {};
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({
-        error: payload.error || "AI Voice history service error.",
-      });
-    }
-    if (Array.isArray(payload.items)) {
-      payload.items = payload.items.map(
-        ({
-          drive_file_url: _df,
-          drive_folder_url: _dfo,
-          drive_folder_name: _dfn,
-          drive_status: _ds,
-          fish_name: _fn,
-          disease_name: _dn,
-          has_disease: _hd,
-          ...item
-        }) => item,
-      );
-    }
-    return res.json(payload);
+    const language = String(req.query?.language || "all").trim().toLowerCase();
+    const parsedLimit = Number.parseInt(req.query?.limit || "40", 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 40;
+
+    const items = await listChatSessions(db, { userId: user.id, language, limit });
+    const publicItems = items.map(
+      ({
+        drive_file_url: _df,
+        drive_folder_url: _dfo,
+        drive_folder_name: _dfn,
+        drive_status: _ds,
+        fish_name: _fn,
+        disease_name: _dn,
+        has_disease: _hd,
+        ...item
+      }) => item,
+    );
+    return res.json({ items: publicItems });
   } catch (err) {
-    // Graceful MongoDB fallback when standalone voice server is unreachable.
-    if (user) {
-      try {
-        const db = await getDatabase();
-        if (req.method === "DELETE") {
-          await Promise.all([
-            db.collection("voice_chat_sessions").deleteMany({ user_id: user.id }),
-            db.collection("voice_qa_memory").deleteMany({ user_id: user.id }),
-          ]);
-          return res.json({ status: "cleared" });
-        }
-        const language = String(req.query?.language || "all").trim().toLowerCase();
-        const parsedLimit = Number.parseInt(req.query?.limit || "40", 10);
-        const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 40;
-        const query = { user_id: user.id };
-        if (language === "en" || language === "bn" || language === "hi") {
-          query.language = language;
-        }
-        const docs = await db
-          .collection("voice_chat_sessions")
-          .find(query, { projection: { messages: 0 } })
-          .sort({ updated_at: -1 })
-          .limit(limit)
-          .toArray();
-        const items = docs.map((d) => ({
-          id: d.session_id || String(d._id),
-          session_id: d.session_id || String(d._id),
-          title: d.title || "Fish Doctor Consultation",
-          question: d.title || "Fish Doctor Consultation",
-          answer: d.last_message || "",
-          language: d.language || "en",
-          date: d.date || "",
-          message_count: Number(d.message_count || 0),
-          has_image: Boolean(d.has_image),
-          is_legacy: false,
-          updated_at: toIsoOrNull(d.updated_at),
-        }));
-        return res.json({ items });
-      } catch (dbErr) {
-        return res.status(500).json({ error: mongoErrorMessage(dbErr) });
-      }
-    }
     return res.status(500).json({ error: mongoErrorMessage(err) });
   }
 }
@@ -247,148 +183,61 @@ async function handleVoiceHistory(req, res) {
 router.get("/history", handleVoiceHistory);
 router.delete("/history", handleVoiceHistory);
 
-async function handleVoiceSession(req, res) {
-  let user = null;
-  const sessionId = String(req.params.sessionId || "").trim();
+router.get("/sessions/:sessionId", async (req, res) => {
   try {
-    user = await authenticatedUser(req);
+    const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required." });
+
+    const sessionId = String(req.params.sessionId || "").trim();
     if (!sessionId) return res.status(400).json({ error: "Session ID is required." });
 
-    const voiceUrl = voiceBackendUrl();
-    const qs = new URLSearchParams({ user_id: user.id });
-    const upstream = await fetchWithTimeout(
-      `${voiceUrl}/api/voice/sessions/${encodeURIComponent(sessionId)}/?${qs}`,
-      { method: req.method, headers: voiceHeaders(req) },
-      15000,
-    );
-    const contentType = upstream.headers.get("content-type") || "";
-    const payload = contentType.includes("application/json")
-      ? await upstream.json().catch(() => ({}))
-      : {};
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({
-        error: payload.error || "Consultation session error.",
-      });
-    }
-    return res.json(payload);
+    const db = await getDatabase();
+    const session = await getChatSession(db, { userId: user.id, sessionId });
+    if (!session) return res.status(404).json({ error: "Consultation session not found." });
+    return res.json({ session });
   } catch (err) {
-    if (user && sessionId) {
-      try {
-        const db = await getDatabase();
-        if (req.method === "DELETE") {
-          if (sessionId.startsWith("legacy-")) {
-            await db
-              .collection("voice_qa_memory")
-              .deleteMany({ user_id: user.id, date: sessionId.slice("legacy-".length) });
-          } else {
-            await db.collection("voice_chat_sessions").deleteOne({ session_id: sessionId, user_id: user.id });
-          }
-          return res.json({ status: "deleted" });
-        }
-        if (sessionId.startsWith("legacy-")) {
-          const dateKey = sessionId.slice("legacy-".length);
-          const docs = await db
-            .collection("voice_qa_memory")
-            .find({ user_id: user.id, date: dateKey })
-            .sort({ created_at: 1, updated_at: 1 })
-            .limit(60)
-            .toArray();
-          if (!docs.length) return res.status(404).json({ error: "Consultation session not found." });
-          const messages = [];
-          for (const row of docs) {
-            messages.push({
-              id: `${String(row._id)}-u`,
-              role: "user",
-              content: String(row.question_text || "").trim(),
-              language: row.language || "en",
-              ...(row.has_image ? { has_image: true } : {}),
-              created_at: toIsoOrNull(row.created_at),
-            });
-            messages.push({
-              id: `${String(row._id)}-a`,
-              role: "assistant",
-              content: String(row.latest_answer || "").trim(),
-              language: row.language || "en",
-              created_at: toIsoOrNull(row.updated_at),
-            });
-          }
-          return res.json({
-            session: {
-              id: sessionId,
-              session_id: sessionId,
-              title: String(docs[0]?.question_text || "Fish Doctor Consultation").slice(0, 72),
-              language: docs[docs.length - 1]?.language || "en",
-              date: dateKey,
-              has_image: docs.some((x) => Boolean(x.has_image)),
-              message_count: messages.length,
-              is_legacy: true,
-              messages,
-            },
-          });
-        }
-        const doc = await db.collection("voice_chat_sessions").findOne({ session_id: sessionId, user_id: user.id });
-        if (!doc) return res.status(404).json({ error: "Consultation session not found." });
-        return res.json({
-          session: {
-            id: doc.session_id,
-            session_id: doc.session_id,
-            title: doc.title || "Fish Doctor Consultation",
-            language: doc.language || "en",
-            date: doc.date || "",
-            has_image: Boolean(doc.has_image),
-            message_count: Number(doc.message_count || (doc.messages?.length || 0)),
-            messages: Array.isArray(doc.messages) ? doc.messages : [],
-          },
-        });
-      } catch (dbErr) {
-        return res.status(500).json({ error: mongoErrorMessage(dbErr) });
-      }
-    }
     return res.status(500).json({ error: mongoErrorMessage(err) });
   }
-}
+});
 
-router.get("/sessions/:sessionId", handleVoiceSession);
-router.delete("/sessions/:sessionId", handleVoiceSession);
+router.delete("/sessions/:sessionId", async (req, res) => {
+  try {
+    const user = await authenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required." });
+
+    const sessionId = String(req.params.sessionId || "").trim();
+    if (!sessionId) return res.status(400).json({ error: "Session ID is required." });
+
+    const db = await getDatabase();
+    const deleted = await deleteChatSession(db, { userId: user.id, sessionId });
+    return res.json({ status: deleted ? "deleted" : "not_found" });
+  } catch (err) {
+    return res.status(500).json({ error: mongoErrorMessage(err) });
+  }
+});
 
 router.post("/tts", async (req, res) => {
+  const text = String(req.body?.text ?? "").trim();
+  const rawLang = String(req.body?.language || "en").trim().toLowerCase();
+  const language = rawLang === "bn" || rawLang === "hi" ? rawLang : "en";
+  if (!text) {
+    return res.status(400).json({ error: "Text is required." });
+  }
+
   try {
-    const text = String(req.body?.text ?? "").trim();
-    const rawLang = String(req.body?.language || "en").trim().toLowerCase();
-    const language = rawLang === "bn" || rawLang === "hi" ? rawLang : "en";
-    if (!text) {
-      return res.status(400).json({ error: "Text is required." });
-    }
-
-    const upstream = await fetchWithTimeout(
-      `${voiceBackendUrl()}/api/voice/tts/`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, language }),
-      },
-      30000,
-    );
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({ error: "Voice synthesis unavailable." });
-    }
-
-    const contentType = upstream.headers.get("content-type") || "audio/wav";
-    const voiceHeader = upstream.headers.get("x-tts-voice");
-    const buffer = Buffer.from(await upstream.arrayBuffer());
-
+    const { buffer, contentType, voiceName } = await synthesizeMaleSpeech(text, language);
     res.set("Content-Type", contentType);
-    if (voiceHeader) res.set("X-TTS-Voice", voiceHeader);
+    res.set("X-TTS-Voice", voiceName);
     res.set("Cache-Control", "no-store");
     return res.send(buffer);
   } catch (err) {
-    if (err?.name === "AbortError" || err?.cause?.code || /fetch failed/i.test(err?.message || "")) {
-      return res.status(502).json({
-        error: "AI Voice Assistant server (port 8002) is unreachable.",
-      });
+    const msg = String(err?.message || err);
+    if (msg === "Text is required for voice synthesis.") {
+      return res.status(400).json({ error: msg });
     }
-    return res.status(500).json({ error: String(err?.message || err) });
+    return res.status(502).json({
+      error: `Voice synthesis failed (${getMaleVoice(language)}): ${msg}`,
+    });
   }
 });
 

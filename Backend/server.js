@@ -10,5 +10,5 @@ const { default: app } = await import("./src/app.js");
 const PORT = Number(process.env.PORT || 8000);
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`KBTech Backend running on http://localhost:${PORT}`);
+  console.log(`KBTech Unified Backend (Main + RAG + Voice) running on http://localhost:${PORT}`);
 });

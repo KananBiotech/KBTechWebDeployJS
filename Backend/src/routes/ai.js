@@ -2,15 +2,12 @@ import crypto from "node:crypto";
 import { Router } from "express";
 import { authenticatedUserId, formatDateYYYYMMDD, toIsoOrNull } from "../lib/authUtils.js";
 import { getDatabase, mongoErrorMessage } from "../lib/mongo.js";
+import { getRagStatus, resolveServerUrl, runRagChat } from "../rag/service.js";
 
 const router = Router();
 
 const GUEST_QUESTION_LIMIT = Number.parseInt(process.env.GUEST_CHAT_LIMIT || "5", 10) || 5;
 const guestMemoryUsage = new Map();
-
-function ragBackendUrl() {
-  return (process.env.RAG_BACKEND_URL || "http://localhost:8001").replace(/\/+$/, "");
-}
 
 const FISH_TOPIC_WORDS = [
   "fish", "fishing", "aquaculture", "aqua farm", "aquafarm", "farm",
@@ -213,15 +210,13 @@ function getCurrentSeason() {
   return "Winter";
 }
 
-async function fetchWithTimeout(url, options, timeoutMs = 45000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+router.get("/status", async (_req, res) => {
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+    return res.json(await getRagStatus());
+  } catch (err) {
+    return res.status(500).json({ error: String(err?.message || err) });
   }
-}
+});
 
 router.post("/chat", async (req, res) => {
   try {
@@ -268,28 +263,36 @@ router.post("/chat", async (req, res) => {
     const answerMode = resolveAnswerMode(userMessage);
 
     try {
-      const ragRes = await fetchWithTimeout(`${ragBackendUrl()}/api/chat/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: userMessage,
-          history,
-          user_id: userId,
-          answer_mode: answerMode,
-          language,
-        }),
+      const ragResult = await runRagChat({
+        message: userMessage,
+        history,
+        userId,
+        answerMode,
+        language,
+        serverUrl: resolveServerUrl(req),
       });
-      if (!ragRes.ok) {
-        return res.status(ragRes.status).json({
-          error: "The AI assistant is temporarily unavailable. Please try again shortly.",
+      if (ragResult.status !== 200) {
+        if (answerMode === "company") {
+          return res.json({
+            reply: publicCompanyReply(),
+            access: userId ? "member" : "public",
+            ...extra,
+          });
+        }
+        return res.status(ragResult.status).json({
+          error:
+            ragResult.body?.error ||
+            "The AI assistant is temporarily unavailable. Please try again shortly.",
         });
       }
-      const payload = await ragRes.json();
-      payload.access = userId ? "member" : "public";
-      Object.assign(payload, extra);
+      const payload = {
+        ...ragResult.body,
+        access: userId ? "member" : "public",
+        ...extra,
+      };
       await storeChatTurn(userId, userMessage, payload.reply || "");
       return res.json(payload);
-    } catch (fetchErr) {
+    } catch (ragErr) {
       if (answerMode === "company") {
         return res.json({
           reply: publicCompanyReply(),
@@ -297,7 +300,7 @@ router.post("/chat", async (req, res) => {
           ...extra,
         });
       }
-      throw fetchErr;
+      throw ragErr;
     }
   } catch (err) {
     return res.status(500).json({ error: mongoErrorMessage(err) });
@@ -342,7 +345,7 @@ router.delete("/chat/history/clear", async (req, res) => {
   }
 });
 
-router.get("/seasonal-advice", async (_req, res) => {
+router.get("/seasonal-advice", async (req, res) => {
   try {
     const season = getCurrentSeason();
     const query =
@@ -352,16 +355,17 @@ router.get("/seasonal-advice", async (_req, res) => {
       '{"diseases": [{"name": "...", "description": "...", "severity": "High/Medium/Critical", ' +
       '"symptoms": ["...", "..."], "prevention": "...", "product": "..."}]}';
 
-    const ragRes = await fetchWithTimeout(`${ragBackendUrl()}/api/chat/`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: query, history: [], answer_mode: "aquaculture" }),
+    const ragResult = await runRagChat({
+      message: query,
+      history: [],
+      answerMode: "aquaculture",
+      serverUrl: resolveServerUrl(req),
     });
-    if (!ragRes.ok) {
-      return res.status(ragRes.status).json({ error: "RAG Backend error" });
+    if (ragResult.status !== 200) {
+      return res.status(ragResult.status).json({ error: ragResult.body?.error || "RAG Backend error" });
     }
 
-    const ragData = await ragRes.json();
+    const ragData = ragResult.body;
     const replyText = String(ragData?.reply || "");
     const dateStr = formatDateYYYYMMDD();
     const db = await getDatabase();

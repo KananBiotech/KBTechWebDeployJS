@@ -152,11 +152,12 @@ export default function VoiceAssistantView({
   onClearHistory,
 }) {
   const { language, t } = useLanguage();
-  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [isDictating, setIsDictating] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
-  const [, setIsSpeaking] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState(null);
   const [input, setInput] = useState("");
   const [attachedImage, setAttachedImage] = useState(null); // { dataUrl, sizeKb, name }
   const [compressingImage, setCompressingImage] = useState(false);
@@ -181,6 +182,7 @@ export default function VoiceAssistantView({
 
   const langConfig = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
   const pendingActivities = activities.filter((a) => !a.completed).length;
+  const speakerActive = autoSpeak || isSpeaking;
 
   useEffect(() => {
     isThinkingRef.current = isThinking;
@@ -268,6 +270,7 @@ export default function VoiceAssistantView({
       // Ignore synthesis errors
     }
     setIsSpeaking(false);
+    setSpeakingMessageId(null);
   }, []);
 
   const speakFallbackBrowser = useCallback((text, langCode) => {
@@ -302,18 +305,25 @@ export default function VoiceAssistantView({
     if (exactMale) utterance.voice = exactMale;
 
     utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
+    utterance.onend = () => {
+      setIsSpeaking(false);
+      setSpeakingMessageId(null);
+    };
+    utterance.onerror = () => {
+      setIsSpeaking(false);
+      setSpeakingMessageId(null);
+    };
 
     try {
       window.speechSynthesis.speak(utterance);
     } catch {
       setIsSpeaking(false);
+      setSpeakingMessageId(null);
     }
   }, []);
 
   const speakText = useCallback(
-    async (text, langCode = language) => {
+    async (text, langCode = language, messageId = null) => {
       if (!text) return;
       stopSpeaking();
       stopDictation();
@@ -321,6 +331,7 @@ export default function VoiceAssistantView({
       const controller = new AbortController();
       ttsAbortRef.current = controller;
       setIsSpeaking(true);
+      setSpeakingMessageId(messageId);
 
       const cleanForTts = String(text)
         .replace(/\*\*([^*]+)\*\*/g, "$1")
@@ -369,11 +380,14 @@ export default function VoiceAssistantView({
           });
         }
         setIsSpeaking(false);
+        setSpeakingMessageId(null);
       } catch (err) {
         if (controller.signal.aborted || err?.name === "AbortError") return;
         setIsSpeaking(false);
         if (!playedAny) {
           speakFallbackBrowser(cleanForTts, langCode);
+        } else {
+          setSpeakingMessageId(null);
         }
       } finally {
         if (ttsAbortRef.current === controller) ttsAbortRef.current = null;
@@ -553,7 +567,7 @@ export default function VoiceAssistantView({
         onRefreshHistory?.();
 
         if (autoSpeak) {
-          speakText(res.reply, replyLang);
+          speakText(res.reply, replyLang, advisorMsg.id);
         }
       } catch (err) {
         isThinkingRef.current = false;
@@ -677,18 +691,22 @@ export default function VoiceAssistantView({
                 <button
                   type="button"
                   onClick={() => {
-                    if (autoSpeak) stopSpeaking();
-                    setAutoSpeak((v) => !v);
+                    if (isSpeaking || autoSpeak) {
+                      stopSpeaking();
+                      setAutoSpeak(false);
+                    } else {
+                      setAutoSpeak(true);
+                    }
                   }}
-                  title={autoSpeak ? t("doc.speakerOn") : t("doc.muted")}
-                  aria-label={autoSpeak ? t("doc.speakerOn") : t("doc.muted")}
+                  title={speakerActive ? t("doc.speakerOn") : t("doc.muted")}
+                  aria-label={speakerActive ? t("doc.speakerOn") : t("doc.muted")}
                   className={`grid size-8 place-items-center rounded-lg border transition-colors ${
-                    autoSpeak
+                    speakerActive
                       ? "border-emerald/25 bg-emerald/10 text-emerald hover:bg-emerald/15"
                       : "border-ink/10 bg-white text-ink/40 hover:text-ink/75"
                   }`}
                 >
-                  {autoSpeak ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+                  {speakerActive ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
                 </button>
                 {messages.length > 1 && (
                   <button
@@ -729,10 +747,24 @@ export default function VoiceAssistantView({
                       <div className="mt-2 flex items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => speakText(m.content, m.language)}
+                          onClick={() => {
+                            if (isSpeaking && speakingMessageId === m.id) {
+                              stopSpeaking();
+                            } else {
+                              speakText(m.content, m.language, m.id);
+                            }
+                          }}
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald hover:text-ink"
                         >
-                          <Volume2 className="size-3.5" /> {t("doc.listenAgain")}
+                          {isSpeaking && speakingMessageId === m.id ? (
+                            <>
+                              <Square className="size-3 fill-current" /> {t("doc.stopAudio")}
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="size-3.5" /> {t("doc.listenAgain")}
+                            </>
+                          )}
                         </button>
                         {!m.isGreeting && (
                           <button
