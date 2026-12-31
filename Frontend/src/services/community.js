@@ -343,11 +343,15 @@ export async function createCommunityListing(payload) {
   return data.listing;
 }
 
-export async function updateCommunityListing(id, updates) {
-  const data = await apiRequest(`/api/community/listings/${encodeURIComponent(id)}/`, {
+export async function updateCommunityListingWithMeta(id, updates) {
+  return apiRequest(`/api/community/listings/${encodeURIComponent(id)}/`, {
     method: "PATCH",
     body: updates,
   });
+}
+
+export async function updateCommunityListing(id, updates) {
+  const data = await updateCommunityListingWithMeta(id, updates);
   return data.listing;
 }
 

@@ -23,7 +23,7 @@ import {
   fetchCommunityOrders,
   fetchSellerSummary,
   formatINR,
-  updateCommunityListing,
+  updateCommunityListingWithMeta,
   updateCommunityOrderStatus,
 } from "../../services/community.js";
 import { useUI } from "../../context/UIContext.jsx";
@@ -95,8 +95,37 @@ export default function SellerDashboardView({ user, onUnauthorized }) {
 
   const handleListingStatus = async (listing, status) => {
     try {
-      await updateCommunityListing(listing.id, { status });
-      flashNotice(`Updated "${listing.fish_name}" status to ${status}.`);
+      const payload = { status };
+      const isRestocking =
+        (listing.status === "sold" || Number(listing.quantity || 0) <= 0) &&
+        (status === "available" || status === "limited");
+
+      if (isRestocking && Number(listing.quantity || 0) <= 0) {
+        const input = window.prompt(
+          `"${listing.fish_name}" has 0 ${listing.unit || "kg"} left.\nEnter the new available stock (${listing.unit || "kg"}):`,
+          String(listing.min_order || 10),
+        );
+        if (input === null) return;
+        const parsedQty = Number.parseFloat(input);
+        if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+          setError(`Please enter a valid stock quantity greater than 0 ${listing.unit || "kg"}.`);
+          return;
+        }
+        payload.quantity = parsedQty;
+      }
+
+      const res = await updateCommunityListingWithMeta(listing.id, payload);
+      if (res?.was_restocked) {
+        const sent = Number(res?.push_notification?.sent || 0);
+        const msg =
+          sent > 0
+            ? `"${listing.fish_name}" is back in stock! Sent notification to ${sent} Android/iOS device${sent === 1 ? "" : "s"}.`
+            : `"${listing.fish_name}" is back in stock and published for buyers!`;
+        flashNotice(msg);
+        showToast(msg, { title: "Back in Stock Published" });
+      } else {
+        flashNotice(`Updated "${listing.fish_name}" status to ${status}.`);
+      }
       await loadAll();
     } catch (err) {
       if (onUnauthorized?.(err)) return;

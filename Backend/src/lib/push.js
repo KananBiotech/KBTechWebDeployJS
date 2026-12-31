@@ -227,6 +227,100 @@ export async function broadcastNewProductPush(db, listing) {
   }
 }
 
+export function buildRestockPushPayload(listing, { forGuest = false } = {}) {
+  const id = String(listing?._id || listing?.id || "");
+  const fishName = String(listing?.fish_name || listing?.title || "Fresh Fish").trim();
+  const unit = String(listing?.unit || "kg").trim();
+  const priceText = Number(listing?.price) > 0 ? `${formatINR(listing.price)}/${unit}` : "";
+  const qtyText = Number(listing?.quantity) > 0 ? ` (${listing.quantity} ${unit} in stock)` : "";
+
+  const extra = [];
+  if (forGuest) {
+    const state = String(listing?.farm?.location?.state || "").trim();
+    if (state) extra.push(`in ${state}`);
+  } else {
+    const farmName = String(listing?.farm?.name || "").trim();
+    const loc = listing?.farm?.location || {};
+    const place = [loc.city || loc.area, loc.district || loc.state].filter(Boolean)[0] || "";
+    if (farmName && place) extra.push(`from ${farmName}, ${place}`);
+    else if (farmName) extra.push(`from ${farmName}`);
+    else if (place) extra.push(`in ${place}`);
+  }
+
+  const rawImg = typeof listing?.image_url === "string" ? listing.image_url.trim() : "";
+  const safeImage = /^https?:\/\//i.test(rawImg) ? rawImg : "";
+  const restockStamp = listing?.restocked_at
+    ? new Date(listing.restocked_at).getTime()
+    : Date.now();
+
+  return {
+    title: `Back in Stock · ${fishName}${priceText ? ` · ${priceText}` : ""} 🐟`,
+    body: `${fishName} is available again${qtyText}${extra.length ? ` ${extra.join(" ")}` : ""}. Order before it sells out!`
+      .replace(/\s+/g, " ")
+      .trim(),
+    tag: `kbtech-restock-${id || "item"}-${restockStamp}`,
+    url: id ? `/app?mode=app&product=${encodeURIComponent(id)}` : "/app?mode=app",
+    type: "product-restock",
+    icon: "/kbtech-notif-icon-192.png",
+    badge: "/kbtech-badge-96.png",
+    ...(safeImage ? { image: safeImage } : {}),
+    requireInteraction: true,
+    renotify: true,
+    actions: [
+      { action: "open", title: "Buy Now ✅" },
+      { action: "dismiss", title: "Dismiss" },
+    ],
+  };
+}
+
+/**
+ * Broadcasts a "Back in Stock" push notification when a seller changes a
+ * Sold Out / zero-stock listing back to Available (or Limited Stock).
+ * Notifies ALL subscribed Android/iOS/Web devices (excluding the seller).
+ */
+export async function broadcastProductRestockedPush(db, listing) {
+  if (!ensureVapidConfigured() || !db || !listing) {
+    return { sent: 0, failed: 0, skipped: !isPushConfigured() ? "not_configured" : "missing_data" };
+  }
+  try {
+    const sellerId = String(listing.seller_id || "");
+    const query = sellerId ? { user_id: { $ne: sellerId } } : {};
+    const subs = await db.collection("push_subscriptions").find(query).limit(500).toArray();
+    if (!subs.length) return { sent: 0, failed: 0, removed: 0, recipients: 0 };
+
+    const memberSubs = subs.filter((s) => Boolean(s.user_id));
+    const guestSubs = subs.filter((s) => !s.user_id);
+
+    const [memberRes, guestRes] = await Promise.all([
+      sendPushToSubscriptions(
+        db,
+        memberSubs,
+        buildRestockPushPayload(listing, { forGuest: false }),
+      ),
+      sendPushToSubscriptions(
+        db,
+        guestSubs,
+        buildRestockPushPayload(listing, { forGuest: true }),
+      ),
+    ]);
+
+    const result = {
+      sent: (memberRes.sent || 0) + (guestRes.sent || 0),
+      failed: (memberRes.failed || 0) + (guestRes.failed || 0),
+      removed: (memberRes.removed || 0) + (guestRes.removed || 0),
+      recipients: subs.length,
+    };
+    console.log(
+      `[WebPush] Restock "${listing.fish_name || "fish"}" broadcast:`,
+      JSON.stringify(result),
+    );
+    return result;
+  } catch (err) {
+    console.warn("[WebPush] broadcastProductRestockedPush failed:", err?.message || err);
+    return { sent: 0, failed: 0, error: String(err?.message || err) };
+  }
+}
+
 export async function sendOrderPlacedPush(db, order) {
   if (!ensureVapidConfigured() || !db || !order) return { sent: 0, failed: 0 };
   try {

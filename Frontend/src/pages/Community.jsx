@@ -34,7 +34,7 @@ import {
   geocodeLocation,
   POPULAR_FISH,
   SORT_OPTIONS,
-  updateCommunityListing,
+  updateCommunityListingWithMeta,
   updateCommunityOrderStatus,
 } from "../services/community.js";
 import { reverseGeocode } from "../services/dashboard.js";
@@ -288,8 +288,40 @@ export default function Community() {
 
   const handleStatusChange = async (listing, status) => {
     try {
-      await updateCommunityListing(listing.id, { status });
-      showToast(`Updated "${listing.fish_name}" to ${status}.`, { title: "Listing updated" });
+      const payload = { status };
+      const isRestocking =
+        (listing.status === "sold" || Number(listing.quantity || 0) <= 0) &&
+        (status === "available" || status === "limited");
+
+      if (isRestocking && Number(listing.quantity || 0) <= 0) {
+        const input = window.prompt(
+          `"${listing.fish_name}" has 0 ${listing.unit || "kg"} left.\nEnter the new available stock (${listing.unit || "kg"}):`,
+          String(listing.min_order || 10),
+        );
+        if (input === null) return;
+        const parsedQty = Number.parseFloat(input);
+        if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+          showToast(`Enter a valid quantity greater than 0 ${listing.unit || "kg"}.`, {
+            title: "Stock required",
+            type: "info",
+          });
+          return;
+        }
+        payload.quantity = parsedQty;
+      }
+
+      const res = await updateCommunityListingWithMeta(listing.id, payload);
+      if (res?.was_restocked) {
+        const sent = Number(res?.push_notification?.sent || 0);
+        showToast(
+          sent > 0
+            ? `"${listing.fish_name}" is back in stock! Notified ${sent} Android/iOS device${sent === 1 ? "" : "s"}.`
+            : `"${listing.fish_name}" is back in stock and published for buyers!`,
+          { title: "Back in Stock Published" },
+        );
+      } else {
+        showToast(`Updated "${listing.fish_name}" to ${status}.`, { title: "Listing updated" });
+      }
       loadMyListings();
       loadMarket();
     } catch (err) {

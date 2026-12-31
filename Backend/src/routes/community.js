@@ -5,6 +5,7 @@ import { sendBuySellerOrderEmail } from "../lib/emailDelivery.js";
 import { getDatabase, mongoErrorMessage } from "../lib/mongo.js";
 import {
   broadcastNewProductPush,
+  broadcastProductRestockedPush,
   sendOrderPlacedPush,
   sendOrderUpdatePush,
 } from "../lib/push.js";
@@ -363,6 +364,7 @@ function serializeListing(doc) {
     },
     views: Number(doc.views || 0),
     orders_count: Number(doc.orders_count || 0),
+    restocked_at: toIsoOrNull(doc.restocked_at),
     created_at: toIsoOrNull(doc.created_at),
     updated_at: toIsoOrNull(doc.updated_at),
   };
@@ -613,10 +615,15 @@ router.get("/latest-listings", async (req, res) => {
     }
 
     const sinceRaw = String(req.query?.since || "").trim();
+    let sinceDate = null;
     if (sinceRaw) {
-      const sinceDate = new Date(sinceRaw);
-      if (!Number.isNaN(sinceDate.getTime())) {
-        mongoQuery.created_at = { $gt: sinceDate };
+      const parsed = new Date(sinceRaw);
+      if (!Number.isNaN(parsed.getTime())) {
+        sinceDate = parsed;
+        mongoQuery.$or = [
+          { created_at: { $gt: sinceDate } },
+          { restocked_at: { $gt: sinceDate } },
+        ];
       }
     }
 
@@ -641,16 +648,21 @@ router.get("/latest-listings", async (req, res) => {
           "farm.location.state": 1,
           "farm.location.country": 1,
           "farm.location.display_name": 1,
+          restocked_at: 1,
           created_at: 1,
         },
       })
-      .sort({ created_at: -1 })
+      .sort({ restocked_at: -1, created_at: -1 })
       .limit(limit)
       .toArray();
 
     const listings = docs.map((doc) => {
       const rawImg = typeof doc.image_url === "string" ? doc.image_url.trim() : "";
       const safeImageUrl = /^https?:\/\//i.test(rawImg) ? rawImg : "";
+      const restockedAtIso = toIsoOrNull(doc.restocked_at);
+      const isRestock = Boolean(
+        doc.restocked_at && (!doc.created_at || new Date(doc.restocked_at) > new Date(doc.created_at)),
+      );
       const item = {
         id: String(doc._id),
         seller_id: String(doc.seller_id || ""),
@@ -661,6 +673,8 @@ router.get("/latest-listings", async (req, res) => {
         quantity: Number(doc.quantity || 0),
         status: doc.status || "available",
         image_url: safeImageUrl,
+        restocked_at: restockedAtIso,
+        is_restock: isRestock,
         created_at: toIsoOrNull(doc.created_at),
         farm: {
           name: doc.farm?.name || "",
@@ -962,13 +976,44 @@ router.patch("/listings/:id", async (req, res) => {
     }
 
     const db = await getDatabase();
+    const existing = await db
+      .collection("community_listings")
+      .findOne({ _id: oid, seller_id: user.id });
+    if (!existing) return res.status(404).json({ error: "Listing not found." });
+
+    const now = updates.updated_at;
+    const prevStatus = existing.status || "available";
+    const prevQty = Number(existing.quantity || 0);
+    const nextStatus = updates.status || prevStatus;
+    const nextQty = updates.quantity !== undefined ? updates.quantity : prevQty;
+
+    const wasUnavailable = prevStatus === "sold" || prevQty <= 0;
+    const isNowAvailable = nextStatus === "available" || nextStatus === "limited";
+    const restockTransition =
+      wasUnavailable && isNowAvailable && (updates.status !== undefined || nextQty > 0);
+
+    if (restockTransition) {
+      updates.restocked_at = now;
+    }
+
     const doc = await db.collection("community_listings").findOneAndUpdate(
       { _id: oid, seller_id: user.id },
       { $set: updates },
       { returnDocument: "after" },
     );
     if (!doc) return res.status(404).json({ error: "Listing not found." });
-    return res.json({ listing: serializeListing(doc) });
+
+    let pushResult = null;
+    if (restockTransition) {
+      // Await push broadcast so Vercel serverless delivers restock alerts before returning.
+      pushResult = await broadcastProductRestockedPush(db, doc);
+    }
+
+    return res.json({
+      listing: serializeListing(doc),
+      was_restocked: restockTransition,
+      ...(pushResult ? { push_notification: pushResult } : {}),
+    });
   } catch (err) {
     return res.status(500).json({ error: mongoErrorMessage(err) });
   }

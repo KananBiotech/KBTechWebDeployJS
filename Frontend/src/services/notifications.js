@@ -129,7 +129,7 @@ export async function sendAppNotification({
           { action: "update", title: "Update Now ✅" },
           { action: "dismiss", title: "Later" },
         ]
-      : type === "new-product"
+      : type === "new-product" || type === "product-restock"
         ? [
             { action: "open", title: "Buy Now ✅" },
             { action: "dismiss", title: "Dismiss" },
@@ -473,9 +473,10 @@ export function buildNewProductNotification(listing) {
   const unit = String(listing?.unit || "kg").trim();
   const priceText = Number(listing?.price) > 0 ? `${formatINR(listing.price)}/${unit}` : "";
   const qtyText = Number(listing?.quantity) > 0 ? `${listing.quantity} ${unit} available` : "";
+  const isRestock = Boolean(listing?.is_restock || listing?.restocked_at);
 
   const parts = [];
-  if (priceText) parts.push(`at ${priceText}`);
+  if (!isRestock && priceText) parts.push(`at ${priceText}`);
   if (qtyText) parts.push(`(${qtyText})`);
 
   if (listing?.privacy_locked) {
@@ -494,6 +495,23 @@ export function buildNewProductNotification(listing) {
     typeof listing?.image_url === "string" && /^https?:\/\//i.test(listing.image_url)
       ? listing.image_url
       : "";
+
+  if (isRestock) {
+    const restockStamp = listing?.restocked_at
+      ? new Date(listing.restocked_at).getTime()
+      : Date.now();
+    return {
+      title: `Back in Stock · ${fishName}${priceText ? ` · ${priceText}` : ""} 🐟`,
+      body: `${fishName} is available again ${parts.join(" ")}. Order before it sells out!`
+        .replace(/\s+/g, " ")
+        .trim(),
+      tag: `kbtech-restock-${id || "item"}-${restockStamp}`,
+      url: id ? `/app?mode=app&product=${encodeURIComponent(id)}` : "/app?mode=app",
+      type: "product-restock",
+      image: safeImage,
+      actionLabel: "Buy Now ✅",
+    };
+  }
 
   return {
     title: `New ${fishName}${priceText ? ` · ${priceText}` : ""} 🐟`,
@@ -522,21 +540,28 @@ export function getStoredProductSnapshot() {
   }
 }
 
+function listingEventKey(item) {
+  const id = String(item?.id || "");
+  if (!id) return "";
+  return item?.restocked_at ? `${id}:r:${item.restocked_at}` : id;
+}
+
 /**
  * Compares freshly fetched listings against the stored product snapshot.
  * Initializes silently on first load; afterwards returns tailored alerts
- * for every newly posted fish product.
+ * for every newly posted OR restocked (Sold Out → Available) fish product.
  */
 export function diffAndBuildNewProductNotifications(listings = [], serverTime = "") {
   if (typeof window === "undefined") return [];
   const prev = getStoredProductSnapshot();
   const prevSeen = new Set(prev?.seenIds || []);
-  const incomingIds = listings.map((item) => String(item?.id || "")).filter(Boolean);
+  const incomingKeys = listings.map(listingEventKey).filter(Boolean);
 
-  // Merge new IDs with previous (cap to 120 to keep localStorage tiny)
-  const mergedSeen = [...new Set([...incomingIds, ...(prev?.seenIds || [])])].slice(0, 120);
+  // Merge new keys with previous (cap to 160 to keep localStorage tiny)
+  const mergedSeen = [...new Set([...incomingKeys, ...(prev?.seenIds || [])])].slice(0, 160);
   const nextLastSeenAt =
     serverTime ||
+    listings[0]?.restocked_at ||
     listings[0]?.created_at ||
     prev?.lastSeenAt ||
     new Date().toISOString();
@@ -553,7 +578,10 @@ export function diffAndBuildNewProductNotifications(listings = [], serverTime = 
   // First run: silently seed snapshot so existing catalog doesn't spam users.
   if (!prev) return [];
 
-  const fresh = listings.filter((item) => item?.id && !prevSeen.has(String(item.id)));
+  const fresh = listings.filter((item) => {
+    const key = listingEventKey(item);
+    return key && !prevSeen.has(key);
+  });
   if (fresh.length === 0) return [];
 
   if (fresh.length <= 2) {

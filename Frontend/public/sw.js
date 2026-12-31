@@ -1,4 +1,4 @@
-const APP_VERSION = "2026.12.31.07";
+const APP_VERSION = "2026.12.31.08";
 const CACHE_NAME = `kbtech-app-shell-${APP_VERSION}`;
 const APP_SHELL = [
   "/",
@@ -42,7 +42,15 @@ async function displayAppNotification(payload = {}) {
   const url = String(payload.url || "/app?mode=app");
   const type = String(payload.type || "general");
   const defaultActions = [
-    { action: "open", title: type === "app-update" ? "Update Now ✅" : "Open" },
+    {
+      action: "open",
+      title:
+        type === "app-update"
+          ? "Update Now ✅"
+          : type === "new-product" || type === "product-restock"
+            ? "Buy Now ✅"
+            : "Open",
+    },
     { action: "dismiss", title: type === "app-update" ? "Later" : "Dismiss" },
   ];
   const options = {
