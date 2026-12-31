@@ -14,7 +14,10 @@ import {
   queryServiceWorkerVersion,
   requestAppNotificationPermission,
   sendAppNotification,
+  sendServerTestPush,
   setNotificationPreference,
+  syncWebPushSubscription,
+  unsubscribeDeviceFromWebPush,
 } from "../services/notifications.js";
 
 const UIContext = createContext(null);
@@ -213,6 +216,13 @@ export function UIProvider({ children }) {
     return () => document.removeEventListener("visibilitychange", syncPermission);
   }, []);
 
+  // Automatically register/sync background Web Push subscription on app load & login/logout
+  // so Android & iOS phones receive notifications even when the app is completely CLOSED.
+  useEffect(() => {
+    if (!notificationsEnabled) return;
+    syncWebPushSubscription().catch(() => {});
+  }, [notificationsEnabled, user?.id]);
+
   // Poll orders gently for signed-in users so sellers get notified when someone buys
   // and buyers get notified when order status changes.
   useEffect(() => {
@@ -349,6 +359,7 @@ export function UIProvider({ children }) {
   const disableAppNotifications = useCallback(() => {
     setNotificationPreference(false);
     setNotificationPref(false);
+    unsubscribeDeviceFromWebPush().catch(() => {});
     showToast("App notifications turned off. You can re-enable them anytime.", {
       title: "Notifications muted",
       type: "info",
@@ -367,6 +378,14 @@ export function UIProvider({ children }) {
     if (getNotificationPermission() !== "granted") {
       const perm = await enableAppNotifications();
       return perm === "granted";
+    }
+    // Prefer real server-side background Web Push so user can confirm closed-app delivery
+    const pushRes = await sendServerTestPush();
+    if (pushRes.ok) {
+      showToast("Sent via background push — works even when the app is closed.", {
+        title: "Test notification sent",
+      });
+      return true;
     }
     const ok = await sendAppNotification({
       title: "Notifications are live! ✅",

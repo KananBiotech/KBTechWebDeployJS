@@ -3,6 +3,11 @@ import { ObjectId } from "mongodb";
 import { authenticatedUser, cleanLocation, findUserById, toIsoOrNull } from "../lib/authUtils.js";
 import { sendBuySellerOrderEmail } from "../lib/emailDelivery.js";
 import { getDatabase, mongoErrorMessage } from "../lib/mongo.js";
+import {
+  broadcastNewProductPush,
+  sendOrderPlacedPush,
+  sendOrderUpdatePush,
+} from "../lib/push.js";
 
 const router = Router();
 
@@ -914,7 +919,10 @@ router.post("/listings", async (req, res) => {
     const db = await getDatabase();
     const result = await db.collection("community_listings").insertOne(doc);
     doc._id = result.insertedId;
-    return res.status(201).json({ listing: serializeListing(doc) });
+    const serializedListing = serializeListing(doc);
+    // Await push broadcast so Vercel serverless delivers background notifications before returning.
+    await broadcastNewProductPush(db, doc);
+    return res.status(201).json({ listing: serializedListing });
   } catch (err) {
     return res.status(500).json({ error: mongoErrorMessage(err) });
   }
@@ -1105,16 +1113,19 @@ router.post("/listings/:id/orders", async (req, res) => {
     );
 
     const serializedOrder = serializeOrder(orderDoc);
-    // Await mail so Vercel serverless doesn't freeze before delivery finishes.
-    await sendBuySellerOrderEmail({
-      eventType: "order_placed",
-      order: serializedOrder,
-      buyerEmail,
-      sellerEmail,
-      actorRole: "buyer",
-      actorName: buyerName,
-      note: orderDoc.note || "",
-    });
+    // Await mail + background Web Push so Vercel serverless doesn't freeze before delivery finishes.
+    await Promise.allSettled([
+      sendBuySellerOrderEmail({
+        eventType: "order_placed",
+        order: serializedOrder,
+        buyerEmail,
+        sellerEmail,
+        actorRole: "buyer",
+        actorName: buyerName,
+        note: orderDoc.note || "",
+      }),
+      sendOrderPlacedPush(db, serializedOrder),
+    ]);
 
     return res.status(201).json({ order: serializedOrder });
   } catch (err) {
@@ -1319,15 +1330,21 @@ router.patch("/orders/:orderId", async (req, res) => {
 
     const previousStatus = existing.status === "completed" ? "delivered" : existing.status || "pending";
     const mailEvent = eventTypeForOrderStatus(nextStatus, previousStatus);
-    await sendBuySellerOrderEmail({
-      eventType: mailEvent,
-      order: serializedUpdated,
-      buyerEmail,
-      sellerEmail,
-      actorRole: isSeller ? "seller" : "buyer",
-      actorName: user.name,
-      note: event.note,
-    });
+    await Promise.allSettled([
+      sendBuySellerOrderEmail({
+        eventType: mailEvent,
+        order: serializedUpdated,
+        buyerEmail,
+        sellerEmail,
+        actorRole: isSeller ? "seller" : "buyer",
+        actorName: user.name,
+        note: event.note,
+      }),
+      sendOrderUpdatePush(db, serializedUpdated, {
+        actorRole: isSeller ? "seller" : "buyer",
+        label: event.label,
+      }),
+    ]);
 
     return res.json({ order: serializedUpdated });
   } catch (err) {

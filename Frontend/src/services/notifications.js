@@ -1,9 +1,41 @@
+import { getApiBaseUrl } from "../Actions/api.js";
 import { formatINR } from "./community.js";
+
+const API_URL = getApiBaseUrl();
 
 const NOTIFICATION_PREF_KEY = "kbtech-app-notifications-enabled";
 const ORDER_SNAPSHOT_KEY = "kbtech-order-notification-snapshot";
 const PRODUCT_SNAPSHOT_KEY = "kbtech-product-notification-snapshot";
 const UPDATE_NOTIFIED_KEY = "kbtech-update-notified-version";
+
+function getAuthToken() {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem("access_token") || sessionStorage.getItem("access_token") || "";
+  } catch {
+    return "";
+  }
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) {
+    output[i] = raw.charCodeAt(i);
+  }
+  return output;
+}
+
+function detectDevicePlatform() {
+  if (typeof navigator === "undefined") return "unknown";
+  const ua = navigator.userAgent || "";
+  if (/android/i.test(ua)) return "android";
+  if (/iphone|ipad|ipod/i.test(ua)) return "ios";
+  if (/windows/i.test(ua)) return "windows";
+  return "web";
+}
 
 const STATUS_LABELS = {
   pending: "Order Placed",
@@ -156,6 +188,102 @@ export async function sendAppNotification({
   return false;
 }
 
+export async function subscribeDeviceToWebPush() {
+  if (
+    typeof window === "undefined" ||
+    !("serviceWorker" in navigator) ||
+    !("PushManager" in window) ||
+    getNotificationPermission() !== "granted"
+  ) {
+    return { ok: false, reason: "unsupported_or_denied" };
+  }
+
+  try {
+    const reg = await getReadyServiceWorkerRegistration();
+    if (!reg?.pushManager) return { ok: false, reason: "no_push_manager" };
+
+    const keyRes = await fetch(`${API_URL}/api/push/public-key`);
+    const keyData = await keyRes.json().catch(() => ({}));
+    if (!keyRes.ok || !keyData?.enabled || !keyData?.publicKey) {
+      return { ok: false, reason: "server_not_configured" };
+    }
+
+    let subscription = await reg.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+      });
+    }
+
+    const token = getAuthToken();
+    const saveRes = await fetch(`${API_URL}/api/push/subscribe`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        subscription: subscription.toJSON(),
+        platform: detectDevicePlatform(),
+      }),
+    });
+    if (!saveRes.ok) {
+      return { ok: false, reason: "save_failed" };
+    }
+    return { ok: true, subscription: subscription.toJSON() };
+  } catch (err) {
+    return { ok: false, reason: err?.message || "subscribe_failed" };
+  }
+}
+
+export async function syncWebPushSubscription() {
+  if (!areAppNotificationsActive()) return { ok: false, reason: "disabled" };
+  return subscribeDeviceToWebPush();
+}
+
+export async function unsubscribeDeviceFromWebPush() {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return false;
+  try {
+    const reg = await getReadyServiceWorkerRegistration();
+    const subscription = await reg?.pushManager?.getSubscription?.();
+    if (!subscription) return false;
+    const endpoint = subscription.endpoint;
+    await fetch(`${API_URL}/api/push/unsubscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint }),
+    }).catch(() => {});
+    await subscription.unsubscribe().catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendServerTestPush() {
+  try {
+    const subRes = await subscribeDeviceToWebPush();
+    if (!subRes.ok) return { ok: false, reason: subRes.reason };
+
+    const token = getAuthToken();
+    const res = await fetch(`${API_URL}/api/push/test`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        subscription: subRes.subscription,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && Number(data.sent || 0) > 0, ...data };
+  } catch (err) {
+    return { ok: false, reason: err?.message || "network_error" };
+  }
+}
+
 export async function requestAppNotificationPermission() {
   if (!isNotificationSupported()) return "unsupported";
   let permission = getNotificationPermission();
@@ -168,9 +296,12 @@ export async function requestAppNotificationPermission() {
   }
   if (permission === "granted") {
     setNotificationPreference(true);
+    const pushRes = await subscribeDeviceToWebPush();
     await sendAppNotification({
       title: "You're all set! ✅",
-      body: "Get instant alerts for fresh fish, orders, tracking & app updates.",
+      body: pushRes.ok
+        ? "Background alerts ON — get fish, order & update alerts even when app is closed."
+        : "Get instant alerts for fresh fish, orders, tracking & app updates.",
       tag: "kbtech-notifications-welcome",
       url: "/app?mode=app",
       type: "welcome",

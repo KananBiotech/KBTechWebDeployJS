@@ -43,6 +43,8 @@ async function ensureIndexes(db) {
     db.collection("community_listings").createIndex({ category: 1, price: 1 }),
     db.collection("community_orders").createIndex({ buyer_id: 1, created_at: -1 }),
     db.collection("community_orders").createIndex({ seller_id: 1, created_at: -1 }),
+    db.collection("push_subscriptions").createIndex({ user_id: 1 }),
+    db.collection("push_subscriptions").createIndex({ updated_at: -1 }),
   ]);
 }
 

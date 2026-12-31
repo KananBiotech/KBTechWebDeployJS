@@ -6,6 +6,8 @@ import dashboardRouter from "./routes/dashboard.js";
 import voiceRouter from "./routes/voice.js";
 import communityRouter from "./routes/community.js";
 import ragRouter from "./routes/rag.js";
+import pushRouter from "./routes/push.js";
+import { isPushConfigured } from "./lib/push.js";
 import {
   configuredGeminiKeyEntries as configuredRagKeyEntries,
   getEmbeddingDimensions,
@@ -47,7 +49,11 @@ function healthPayload() {
     company: "Kanan Biotech Private Limited",
     runtime: "node",
     modules: {
-      backend: { status: "ok", mongodb_configured: Boolean(process.env.MONGODB_URI) },
+      backend: {
+        status: "ok",
+        mongodb_configured: Boolean(process.env.MONGODB_URI),
+        web_push_configured: isPushConfigured(),
+      },
       rag: {
         status: "ok",
         service: "RagBackendAI",
@@ -79,6 +85,7 @@ app.use("/api/ai", aiRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/voice", voiceRouter);
 app.use("/api/community", communityRouter);
+app.use("/api/push", pushRouter);
 app.post("/api/contact", contactSubmit);
 
 // Direct RagBackendAI routes (/api/chat, /api/status)
