@@ -91,17 +91,43 @@ export async function sendAppNotification({
   if (!force && !areAppNotificationsActive()) return false;
   if (force && getNotificationPermission() !== "granted") return false;
 
+  const defaultActions =
+    type === "app-update"
+      ? [
+          { action: "update", title: "Update Now ✅" },
+          { action: "dismiss", title: "Later" },
+        ]
+      : type === "new-product"
+        ? [
+            { action: "open", title: "Buy Now ✅" },
+            { action: "dismiss", title: "Dismiss" },
+          ]
+        : type === "new-order"
+          ? [
+              { action: "open", title: "View Order ✅" },
+              { action: "dismiss", title: "Dismiss" },
+            ]
+          : type === "order-placed" || type === "order-update"
+            ? [
+                { action: "open", title: "Track Order" },
+                { action: "dismiss", title: "Dismiss" },
+              ]
+            : [
+                { action: "open", title: "Open Market" },
+                { action: "dismiss", title: "Dismiss" },
+              ];
+
   const options = {
     body: String(body || "Open KBTech to view your latest update."),
-    icon: "/kbtech-icon-192.png",
-    badge: "/kbtech-icon-192.png",
+    icon: "/kbtech-notif-icon-192.png",
+    badge: "/kbtech-badge-96.png",
     ...(image && /^https?:\/\//i.test(image) ? { image } : {}),
     tag: String(tag || `kbtech-${type}`),
     renotify: Boolean(renotify),
     requireInteraction: Boolean(requireInteraction),
     vibrate: [120, 60, 120],
     data: { url, type },
-    ...(Array.isArray(actions) && actions.length ? { actions } : {}),
+    actions: Array.isArray(actions) && actions.length ? actions : defaultActions,
   };
 
   try {
@@ -143,11 +169,15 @@ export async function requestAppNotificationPermission() {
   if (permission === "granted") {
     setNotificationPreference(true);
     await sendAppNotification({
-      title: "KBTech Notifications Enabled",
-      body: "You'll get instant alerts for orders, tracking updates, and app updates.",
+      title: "You're all set! ✅",
+      body: "Get instant alerts for fresh fish, orders, tracking & app updates.",
       tag: "kbtech-notifications-welcome",
       url: "/app?mode=app",
       type: "welcome",
+      actions: [
+        { action: "open", title: "Open Market" },
+        { action: "dismiss", title: "Dismiss" },
+      ],
       force: true,
     });
   }
@@ -184,16 +214,19 @@ export async function notifyAppUpdateAvailable(version = "") {
   }
 
   const sent = await sendAppNotification({
-    title: "New KBTech App Update Available",
+    title: "New KBTech Update Ready",
     body: version
-      ? `Version ${version} is ready. Tap to update now for the latest features.`
-      : "A new version of KBTech is ready. Tap to update now.",
+      ? `Version ${version} is ready. Update now for latest features & faster speed.`
+      : "Update now to get the latest features & improvements.",
     tag: "kbtech-app-update",
     url: "/app?mode=app&update=1",
     type: "app-update",
     requireInteraction: true,
     renotify: true,
-    actions: [{ action: "update", title: "Update Now" }],
+    actions: [
+      { action: "update", title: "Update Now ✅" },
+      { action: "dismiss", title: "Later" },
+    ],
   });
 
   if (sent) {
@@ -332,13 +365,13 @@ export function buildNewProductNotification(listing) {
       : "";
 
   return {
-    title: `New ${category} · ${fishName}`,
-    body: `${fishName} ${parts.join(" ")}. Tap to view & buy!`.replace(/\s+/g, " ").trim(),
+    title: `New ${fishName}${priceText ? ` · ${priceText}` : ""} 🐟`,
+    body: `${category} ${parts.join(" ")}. Fresh stock ready to order.`.replace(/\s+/g, " ").trim(),
     tag: `kbtech-new-product-${id || Date.now()}`,
     url: id ? `/app?mode=app&product=${encodeURIComponent(id)}` : "/app?mode=app",
     type: "new-product",
     image: safeImage,
-    actionLabel: "View & Buy",
+    actionLabel: "Buy Now ✅",
   };
 }
 

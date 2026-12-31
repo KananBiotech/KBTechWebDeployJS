@@ -1,4 +1,4 @@
-const APP_VERSION = "2026.12.31.02";
+const APP_VERSION = "2026.12.31.03";
 const CACHE_NAME = `kbtech-app-shell-${APP_VERSION}`;
 const APP_SHELL = [
   "/",
@@ -8,6 +8,8 @@ const APP_SHELL = [
   "/manifest.webmanifest",
   "/kbtech-icon-192.png",
   "/kbtech-icon-512.png",
+  "/kbtech-badge-96.png",
+  "/kbtech-notif-icon-192.png",
   "/favicon.svg",
 ];
 
@@ -39,19 +41,24 @@ async function displayAppNotification(payload = {}) {
   const title = String(payload.title || "KBTech");
   const url = String(payload.url || "/app?mode=app");
   const type = String(payload.type || "general");
+  const defaultActions = [
+    { action: "open", title: type === "app-update" ? "Update Now ✅" : "Open" },
+    { action: "dismiss", title: type === "app-update" ? "Later" : "Dismiss" },
+  ];
   const options = {
     body: String(payload.body || "Open KBTech to view your latest update."),
-    icon: payload.icon || "/kbtech-icon-192.png",
-    badge: payload.badge || "/kbtech-icon-192.png",
+    icon: payload.icon || "/kbtech-notif-icon-192.png",
+    badge: payload.badge || "/kbtech-badge-96.png",
     ...(payload.image ? { image: payload.image } : {}),
     tag: payload.tag || `kbtech-${type}`,
     renotify: Boolean(payload.renotify),
     requireInteraction: Boolean(payload.requireInteraction),
     vibrate: [120, 60, 120],
     data: { url, type, version: payload.version || APP_VERSION },
-    ...(Array.isArray(payload.actions) && payload.actions.length
-      ? { actions: payload.actions }
-      : {}),
+    actions:
+      Array.isArray(payload.actions) && payload.actions.length
+        ? payload.actions
+        : defaultActions,
   };
   try {
     await self.registration.showNotification(title, options);
@@ -88,6 +95,9 @@ self.addEventListener("push", (event) => {
 // Handle tapping a notification on Android / Desktop
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  if (event.action === "dismiss") {
+    return;
+  }
   const data = event.notification.data || {};
   const targetUrl = String(data.url || "/app?mode=app");
   const notifType = String(data.type || "general");

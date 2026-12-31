@@ -369,11 +369,15 @@ export function UIProvider({ children }) {
       return perm === "granted";
     }
     const ok = await sendAppNotification({
-      title: "KBTech Test Notification",
-      body: "Notifications are working! You'll get alerts for orders & app updates.",
+      title: "Notifications are live! ✅",
+      body: "Fresh fish arrivals, orders & app updates will show right here.",
       tag: "kbtech-test-notification",
       url: "/app?mode=app",
       type: "test",
+      actions: [
+        { action: "open", title: "Open Market" },
+        { action: "dismiss", title: "Dismiss" },
+      ],
       renotify: true,
       force: true,
     });
