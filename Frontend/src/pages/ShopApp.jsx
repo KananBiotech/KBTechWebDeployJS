@@ -1097,6 +1097,214 @@ export default function ShopApp() {
         </section>
       )}
 
+      {/* ── Edge-to-Edge Explore Our Categories (green ambient shadow, silk ribbons & bokeh) ── */}
+      {activeView === "home" && (
+        <>
+          <section
+            ref={categoriesRef}
+            className="relative w-full overflow-hidden border-b border-emerald/15 py-5 sm:py-7"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(167,243,208,0.52) 0%, rgba(226,249,237,0.88) 18%, rgba(255,255,255,0.98) 50%, rgba(226,249,237,0.88) 82%, rgba(167,243,208,0.52) 100%)",
+            }}
+          >
+            {/* Flowing curved green light-streak ribbons & soft bokeh dots */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div
+                className="absolute -top-14 -left-16 h-60 w-72 rounded-full blur-3xl"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(16,185,129,0.34) 0%, rgba(110,231,183,0.18) 46%, rgba(255,255,255,0) 76%)",
+                }}
+              />
+              <div
+                className="absolute -right-16 -bottom-14 h-60 w-72 rounded-full blur-3xl"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(5,150,105,0.32) 0%, rgba(95,242,176,0.18) 48%, rgba(255,255,255,0) 76%)",
+                }}
+              />
+
+              {/* Left diagonal green silk streaks + bokeh */}
+              <svg
+                viewBox="0 0 380 220"
+                fill="none"
+                preserveAspectRatio="none"
+                className="absolute inset-y-0 left-0 h-full w-48 opacity-95 sm:w-80"
+              >
+                <defs>
+                  <linearGradient id="kbCatRibbonL1" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#059669" stopOpacity="0.34" />
+                    <stop offset="55%" stopColor="#34d399" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                  </linearGradient>
+                  <linearGradient id="kbCatRibbonL2" x1="0" y1="0.2" x2="1" y2="0.95">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.38" />
+                    <stop offset="60%" stopColor="#6ee7b7" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                  </linearGradient>
+                  <filter id="kbCatBlurL" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="4.5" />
+                  </filter>
+                </defs>
+                <g filter="url(#kbCatBlurL)">
+                  <path d="M-24 6 C 58 62, 118 118, 285 224 L 210 232 C 68 142, 14 82, -32 38 Z" fill="url(#kbCatRibbonL1)" />
+                  <path d="M-28 84 C 46 122, 130 160, 315 228 L 190 234 C 52 178, 8 150, -38 124 Z" fill="url(#kbCatRibbonL2)" />
+                  <path d="M16 -14 C 86 42, 155 96, 325 168 L 296 184 C 135 112, 66 60, -10 2 Z" fill="url(#kbCatRibbonL2)" opacity="0.72" />
+                  <circle cx="48" cy="40" r="5.5" fill="#059669" fillOpacity="0.28" />
+                  <circle cx="96" cy="22" r="4" fill="#10b981" fillOpacity="0.32" />
+                  <circle cx="30" cy="116" r="6.5" fill="#047857" fillOpacity="0.22" />
+                  <circle cx="116" cy="108" r="4.5" fill="#10b981" fillOpacity="0.26" />
+                  <circle cx="70" cy="172" r="6" fill="#059669" fillOpacity="0.24" />
+                  <circle cx="152" cy="64" r="3.5" fill="#34d399" fillOpacity="0.38" />
+                  <circle cx="138" cy="188" r="5" fill="#059669" fillOpacity="0.22" />
+                </g>
+              </svg>
+
+              {/* Right diagonal green silk streaks + bokeh (mirrored) */}
+              <svg
+                viewBox="0 0 380 220"
+                fill="none"
+                preserveAspectRatio="none"
+                className="absolute inset-y-0 right-0 h-full w-48 -scale-x-100 opacity-95 sm:w-80"
+              >
+                <defs>
+                  <linearGradient id="kbCatRibbonR1" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#059669" stopOpacity="0.32" />
+                    <stop offset="55%" stopColor="#34d399" stopOpacity="0.16" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                  </linearGradient>
+                  <linearGradient id="kbCatRibbonR2" x1="0" y1="0.2" x2="1" y2="0.95">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.36" />
+                    <stop offset="60%" stopColor="#6ee7b7" stopOpacity="0.16" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                  </linearGradient>
+                  <filter id="kbCatBlurR" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="4.5" />
+                  </filter>
+                </defs>
+                <g filter="url(#kbCatBlurR)">
+                  <path d="M-24 6 C 58 62, 118 118, 285 224 L 210 232 C 68 142, 14 82, -32 38 Z" fill="url(#kbCatRibbonR1)" />
+                  <path d="M-28 84 C 46 122, 130 160, 315 228 L 190 234 C 52 178, 8 150, -38 124 Z" fill="url(#kbCatRibbonR2)" />
+                  <path d="M16 -14 C 86 42, 155 96, 325 168 L 296 184 C 135 112, 66 60, -10 2 Z" fill="url(#kbCatRibbonR2)" opacity="0.68" />
+                  <circle cx="48" cy="48" r="5.5" fill="#059669" fillOpacity="0.26" />
+                  <circle cx="102" cy="28" r="4" fill="#10b981" fillOpacity="0.30" />
+                  <circle cx="36" cy="130" r="6.5" fill="#047857" fillOpacity="0.20" />
+                  <circle cx="122" cy="114" r="4.5" fill="#10b981" fillOpacity="0.24" />
+                  <circle cx="76" cy="176" r="6" fill="#059669" fillOpacity="0.22" />
+                  <circle cx="158" cy="72" r="3.5" fill="#34d399" fillOpacity="0.34" />
+                </g>
+              </svg>
+            </div>
+
+            <div className="relative z-10 mx-auto max-w-7xl space-y-4 px-4 sm:px-6">
+              <h2 className="text-center text-[22px] font-extrabold tracking-tight text-[#0b7a53] sm:text-[26px]">
+                Explore Our Categories
+              </h2>
+              <div className="flex gap-4 overflow-x-auto px-1 pb-1.5 scroll-pl-1 [scrollbar-width:none] sm:gap-6 lg:justify-center [&::-webkit-scrollbar]:hidden">
+                {/* Dedicated KBTech AI Assistant Button */}
+                <button
+                  type="button"
+                  onClick={() => openChat()}
+                  aria-label="Ask KBTech AI Assistant for help"
+                  className="group flex shrink-0 flex-col items-center gap-2"
+                >
+                  <span className="relative">
+                    <span
+                      className="grid size-[74px] place-items-center overflow-hidden rounded-full border-[3.5px] border-[#0e9f6e] bg-white p-2 transition-transform group-hover:scale-105 sm:size-[86px]"
+                      style={{
+                        boxShadow:
+                          "0 0 0 2px rgba(16,185,129,0.22), inset 0 2px 5px rgba(11,122,83,0.16), 0 8px 18px -10px rgba(11,122,83,0.52)",
+                      }}
+                    >
+                      <img
+                        src="/kbtech-icon-192.png"
+                        alt="KBTech AI Assistant"
+                        className="size-full rounded-full object-cover"
+                      />
+                    </span>
+                    <span className="absolute right-0 bottom-0 rounded-full border-2 border-white bg-ink px-1.5 py-0.5 text-[9px] leading-none font-bold text-mint shadow-sm">
+                      AI
+                    </span>
+                  </span>
+                  <span className="text-[13px] font-bold text-[#0b7a53]">Ask AI</span>
+                </button>
+
+                {APP_CATEGORIES.map((cat) => {
+                  const active = category === cat.id;
+                  const CatIcon = cat.icon;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => handleCategorySelect(cat.id)}
+                      className="group flex shrink-0 flex-col items-center gap-2"
+                    >
+                      <span
+                        className={`grid size-[74px] place-items-center overflow-hidden rounded-full border-[3.5px] bg-white p-2.5 transition-all sm:size-[86px] ${
+                          active ? "border-[#047857]" : "border-[#0e9f6e] group-hover:border-[#047857]"
+                        }`}
+                        style={{
+                          boxShadow: active
+                            ? "0 0 0 3px rgba(11,122,83,0.28), inset 0 2px 6px rgba(11,122,83,0.18), 0 10px 20px -10px rgba(11,122,83,0.62)"
+                            : "0 0 0 2px rgba(16,185,129,0.20), inset 0 2px 5px rgba(11,122,83,0.14), 0 8px 18px -10px rgba(11,122,83,0.48)",
+                        }}
+                      >
+                        {cat.image ? (
+                          <img
+                            src={cat.image}
+                            alt={cat.label}
+                            className="size-full object-contain transition-transform group-hover:scale-105"
+                          />
+                        ) : (
+                          <CatIcon
+                            className={`size-7 transition-transform group-hover:scale-105 ${
+                              active ? "text-[#0b7a53]" : "text-ink/75"
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                      <span
+                        className={`text-[13px] font-bold ${
+                          active ? "text-[#0b7a53]" : "text-ink/85"
+                        }`}
+                      >
+                        {cat.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* ── Edge-to-Edge 2x2 Trust Badges strip (soft green tint) ── */}
+          <section className="w-full border-b border-emerald/10 bg-[#eef8f2]">
+            <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-4 gap-y-5 px-4 py-6 sm:px-6 lg:grid-cols-4 lg:gap-6">
+              {TRUST_FEATURES.map((feat) => {
+                const Icon = feat.icon;
+                return (
+                  <div key={feat.title} className="flex items-start gap-3 sm:items-center">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#d6f0e2] text-[#0b7a53]">
+                      <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold leading-tight text-ink sm:text-sm">
+                        {feat.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-ink/60 sm:text-xs">
+                        {feat.subtitle}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+
       {/* ── MAIN CONTENT ──────────────────────────────────────── */}
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 pt-6 pb-12 sm:px-6 sm:pt-8">
         {activeView === "cart" ? (
@@ -1376,219 +1584,6 @@ export default function ShopApp() {
           </section>
         ) : (
           <>
-            {/* ── Explore Our Categories (with green ambient shadow, ribbons & bokeh) ── */}
-            {activeView === "home" && (
-              <section
-                ref={categoriesRef}
-                className="relative overflow-hidden rounded-[28px] border border-emerald/15 px-3 py-6 shadow-[0_14px_40px_-24px_rgba(11,122,83,0.34),inset_0_1px_0_rgba(255,255,255,0.85)] sm:px-6 sm:py-8"
-                style={{
-                  background:
-                    "linear-gradient(90deg, rgba(167,243,208,0.44) 0%, rgba(236,253,245,0.82) 18%, rgba(255,255,255,0.97) 50%, rgba(236,253,245,0.82) 82%, rgba(167,243,208,0.44) 100%)",
-                }}
-              >
-                {/* Soft diagonal green light-streak ribbons & floating bokeh dots */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 overflow-hidden"
-                >
-                  {/* Left sweeping green glow shadow */}
-                  <div
-                    className="absolute -top-16 -left-20 h-64 w-80 rounded-full blur-3xl"
-                    style={{
-                      background:
-                        "radial-gradient(circle, rgba(52,211,153,0.30) 0%, rgba(110,231,183,0.14) 48%, rgba(255,255,255,0) 75%)",
-                    }}
-                  />
-                  {/* Right sweeping green glow shadow */}
-                  <div
-                    className="absolute -right-20 -bottom-16 h-64 w-80 rounded-full blur-3xl"
-                    style={{
-                      background:
-                        "radial-gradient(circle, rgba(16,185,129,0.28) 0%, rgba(95,242,176,0.14) 48%, rgba(255,255,255,0) 75%)",
-                    }}
-                  />
-
-                  {/* Left silk curved streaks */}
-                  <svg
-                    viewBox="0 0 360 220"
-                    fill="none"
-                    preserveAspectRatio="none"
-                    className="absolute inset-y-0 left-0 h-full w-48 opacity-80 sm:w-72"
-                  >
-                    <defs>
-                      <linearGradient id="kbCatRibbonL1" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
-                        <stop offset="55%" stopColor="#6ee7b7" stopOpacity="0.16" />
-                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-                      </linearGradient>
-                      <linearGradient id="kbCatRibbonL2" x1="0" y1="0.2" x2="1" y2="0.9">
-                        <stop offset="0%" stopColor="#34d399" stopOpacity="0.32" />
-                        <stop offset="65%" stopColor="#a7f3d0" stopOpacity="0.14" />
-                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-                      </linearGradient>
-                      <filter id="kbCatBlurL" x="-20%" y="-20%" width="140%" height="140%">
-                        <feGaussianBlur stdDeviation="5" />
-                      </filter>
-                    </defs>
-                    <g filter="url(#kbCatBlurL)">
-                      <path d="M-20 10 C 60 65, 110 120, 260 220 L 200 230 C 70 140, 20 85, -30 40 Z" fill="url(#kbCatRibbonL1)" />
-                      <path d="M-25 85 C 45 120, 120 155, 290 225 L 180 230 C 55 178, 10 150, -35 125 Z" fill="url(#kbCatRibbonL2)" />
-                      <path d="M18 -10 C 85 45, 150 95, 310 165 L 285 180 C 135 112, 68 62, -5 5 Z" fill="url(#kbCatRibbonL2)" opacity="0.7" />
-                      <circle cx="52" cy="44" r="5" fill="#10b981" fillOpacity="0.24" />
-                      <circle cx="96" cy="24" r="3.5" fill="#34d399" fillOpacity="0.28" />
-                      <circle cx="34" cy="118" r="6" fill="#059669" fillOpacity="0.18" />
-                      <circle cx="118" cy="108" r="4" fill="#34d399" fillOpacity="0.22" />
-                      <circle cx="72" cy="172" r="5.5" fill="#10b981" fillOpacity="0.20" />
-                      <circle cx="152" cy="68" r="3" fill="#6ee7b7" fillOpacity="0.34" />
-                      <circle cx="136" cy="186" r="4.5" fill="#10b981" fillOpacity="0.18" />
-                    </g>
-                  </svg>
-
-                  {/* Right silk curved streaks (mirrored) */}
-                  <svg
-                    viewBox="0 0 360 220"
-                    fill="none"
-                    preserveAspectRatio="none"
-                    className="absolute inset-y-0 right-0 h-full w-48 -scale-x-100 opacity-80 sm:w-72"
-                  >
-                    <defs>
-                      <linearGradient id="kbCatRibbonR1" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#10b981" stopOpacity="0.26" />
-                        <stop offset="55%" stopColor="#6ee7b7" stopOpacity="0.14" />
-                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-                      </linearGradient>
-                      <linearGradient id="kbCatRibbonR2" x1="0" y1="0.2" x2="1" y2="0.9">
-                        <stop offset="0%" stopColor="#34d399" stopOpacity="0.30" />
-                        <stop offset="65%" stopColor="#a7f3d0" stopOpacity="0.12" />
-                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-                      </linearGradient>
-                      <filter id="kbCatBlurR" x="-20%" y="-20%" width="140%" height="140%">
-                        <feGaussianBlur stdDeviation="5" />
-                      </filter>
-                    </defs>
-                    <g filter="url(#kbCatBlurR)">
-                      <path d="M-20 10 C 60 65, 110 120, 260 220 L 200 230 C 70 140, 20 85, -30 40 Z" fill="url(#kbCatRibbonR1)" />
-                      <path d="M-25 85 C 45 120, 120 155, 290 225 L 180 230 C 55 178, 10 150, -35 125 Z" fill="url(#kbCatRibbonR2)" />
-                      <path d="M18 -10 C 85 45, 150 95, 310 165 L 285 180 C 135 112, 68 62, -5 5 Z" fill="url(#kbCatRibbonR2)" opacity="0.65" />
-                      <circle cx="48" cy="52" r="5" fill="#10b981" fillOpacity="0.22" />
-                      <circle cx="102" cy="30" r="3.5" fill="#34d399" fillOpacity="0.26" />
-                      <circle cx="38" cy="134" r="6" fill="#059669" fillOpacity="0.16" />
-                      <circle cx="122" cy="116" r="4" fill="#34d399" fillOpacity="0.22" />
-                      <circle cx="76" cy="178" r="5.5" fill="#10b981" fillOpacity="0.18" />
-                      <circle cx="158" cy="76" r="3" fill="#6ee7b7" fillOpacity="0.32" />
-                    </g>
-                  </svg>
-
-                  {/* Soft bottom shadow edge */}
-                  <div
-                    className="absolute inset-x-0 bottom-0 h-px"
-                    style={{
-                      background:
-                        "linear-gradient(90deg, transparent 0%, rgba(11,122,83,0.22) 25%, rgba(11,122,83,0.22) 75%, transparent 100%)",
-                    }}
-                  />
-                </div>
-
-                <div className="relative z-10 space-y-5">
-                  <h2 className="text-center text-xl font-bold tracking-tight text-emerald sm:text-2xl">
-                    Explore Our Categories
-                  </h2>
-                  <div className="flex gap-3 overflow-x-auto px-1 pb-2 scroll-pl-1 [scrollbar-width:none] sm:gap-5 lg:justify-center [&::-webkit-scrollbar]:hidden">
-                    {/* Dedicated KBTech AI Assistant Button */}
-                    <button
-                      type="button"
-                      onClick={() => openChat()}
-                      aria-label="Ask KBTech AI Assistant for help"
-                      className="group flex shrink-0 flex-col items-center gap-2"
-                    >
-                      <span className="relative">
-                        <span className="grid size-16 place-items-center overflow-hidden rounded-full border-[3px] border-emerald bg-white p-2 shadow-[0_10px_24px_-10px_rgba(11,122,83,0.58)] ring-4 ring-mint/40 transition-transform group-hover:scale-105 sm:size-20">
-                          <img
-                            src="/kbtech-icon-192.png"
-                            alt="KBTech AI Assistant"
-                            className="size-full rounded-full object-cover"
-                          />
-                        </span>
-                        <span className="absolute right-0 bottom-0 rounded-full border-2 border-white bg-ink px-1.5 py-0.5 text-[9px] leading-none font-bold text-mint shadow-sm">
-                          AI
-                        </span>
-                      </span>
-                      <span className="text-xs font-bold text-emerald">
-                        Ask AI
-                      </span>
-                    </button>
-
-                    {APP_CATEGORIES.map((cat) => {
-                      const active = category === cat.id;
-                      const CatIcon = cat.icon;
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => handleCategorySelect(cat.id)}
-                          className="group flex shrink-0 flex-col items-center gap-2"
-                        >
-                          <span
-                            className={`grid size-16 place-items-center overflow-hidden rounded-full border-[3px] bg-white p-2.5 transition-all sm:size-20 ${
-                              active
-                                ? "border-emerald shadow-[0_10px_24px_-8px_rgba(11,122,83,0.62)] ring-4 ring-emerald/20"
-                                : "border-emerald/75 shadow-[0_8px_20px_-10px_rgba(11,122,83,0.45)] group-hover:border-emerald group-hover:shadow-[0_10px_24px_-8px_rgba(11,122,83,0.55)]"
-                            }`}
-                          >
-                            {cat.image ? (
-                              <img
-                                src={cat.image}
-                                alt={cat.label}
-                                className="size-full object-contain transition-transform group-hover:scale-105"
-                              />
-                            ) : (
-                              <CatIcon
-                                className={`size-7 transition-transform group-hover:scale-105 ${
-                                  active ? "text-emerald" : "text-ink/70"
-                                }`}
-                                aria-hidden="true"
-                              />
-                            )}
-                          </span>
-                          <span
-                            className={`text-xs font-semibold ${
-                              active ? "text-emerald" : "text-ink/85"
-                            }`}
-                          >
-                            {cat.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* ── 2x2 Trust Badges (matches screenshot strip) ─────── */}
-            {activeView === "home" && (
-              <section className="grid grid-cols-2 gap-3 rounded-[24px] border border-ink/8 bg-paper p-4 sm:p-5 lg:grid-cols-4">
-                {TRUST_FEATURES.map((feat) => {
-                  const Icon = feat.icon;
-                  return (
-                    <div key={feat.title} className="flex items-center gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sage text-emerald">
-                        <Icon className="size-4.5" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold leading-tight text-ink sm:text-sm">
-                          {feat.title}
-                        </p>
-                        <p className="mt-0.5 text-[11px] leading-snug text-ink/55">
-                          {feat.subtitle}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </section>
-            )}
-
             {/* ── Product Grid (Buy-Only E-Commerce Cards) ────────── */}
             <section ref={productsRef} className="space-y-4 scroll-mt-20">
               <div className="flex flex-wrap items-center justify-between gap-3">
