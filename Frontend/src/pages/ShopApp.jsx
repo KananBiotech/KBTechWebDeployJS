@@ -39,6 +39,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import ListingDetailModal from "../components/community/ListingDetailModal.jsx";
 import OrdersPanel from "../components/community/OrdersPanel.jsx";
 import NotificationPermissionModal from "../components/shop/NotificationPermissionModal.jsx";
+import LocationPermissionModal from "../components/shop/LocationPermissionModal.jsx";
 import PullToRefresh from "../components/shop/PullToRefresh.jsx";
 import ExploreServicesSection from "../components/shop/farm/ExploreServicesSection.jsx";
 import FarmSeasonWorkspace from "../components/shop/farm/FarmSeasonWorkspace.jsx";
@@ -66,10 +67,12 @@ import { reverseGeocode } from "../services/dashboard.js";
 
 const CART_KEY = "kbtech-app-cart";
 const WISHLIST_KEY = "kbtech-app-wishlist";
+const BUYER_LOC_KEY = "kbtech-app-location";
 
 // Resets on every fresh app open/reload so users who chose Disable are asked again
 // next time they open the app, without re-opening on in-app route changes.
 let notifPromptHandledForLaunch = false;
+let locPromptHandledForLaunch = false;
 
 const HERO_SLIDES = [
   {
@@ -185,6 +188,8 @@ export default function ShopApp() {
   const location = useLocation();
   const [notifModalOpen, setNotifModalOpen] = useState(false);
   const [notifEnabling, setNotifEnabling] = useState(false);
+  const [locModalOpen, setLocModalOpen] = useState(false);
+  const [locModalError, setLocModalError] = useState("");
 
   const [activeView, setActiveView] = useState(() => {
     if (typeof window === "undefined") return "home";
@@ -206,7 +211,13 @@ export default function ShopApp() {
   const [appliedQuery, setAppliedQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState("recommended");
-  const [buyerLoc, setBuyerLoc] = useState(() => initBuyerLocation(user));
+  const [buyerLoc, setBuyerLoc] = useState(() => {
+    const saved = readJson(BUYER_LOC_KEY, null);
+    if (saved && (saved.lat != null || saved.city || saved.district || saved.label)) {
+      return saved;
+    }
+    return initBuyerLocation(user);
+  });
   const [locQuery, setLocQuery] = useState("");
   const [locResults, setLocResults] = useState([]);
   const [locSearching, setLocSearching] = useState(false);
@@ -400,6 +411,16 @@ export default function ShopApp() {
     }
   }, [user, buyerLoc]);
 
+  // Persist selected / GPS-detected delivery location across app opens
+  useEffect(() => {
+    if (!buyerLoc) return;
+    try {
+      window.localStorage.setItem(BUYER_LOC_KEY, JSON.stringify(buyerLoc));
+    } catch {
+      // ignore storage errors
+    }
+  }, [buyerLoc]);
+
   useEffect(() => {
     if (sliderPaused) return;
     const timer = window.setInterval(() => {
@@ -457,11 +478,31 @@ export default function ShopApp() {
     return () => window.clearTimeout(timer);
   }, [initialReady]);
 
-  // Open the Enable/Disable notification card on app open whenever notifications are off
+  // Step 2 (runs right AFTER notification popup finishes, or immediately if already ON):
+  // open GPS location popup card when delivery location is not yet set.
+  const maybeOpenLocationModal = useCallback(() => {
+    if (locPromptHandledForLaunch || buyerLoc) {
+      locPromptHandledForLaunch = true;
+      return;
+    }
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      locPromptHandledForLaunch = true;
+      return;
+    }
+    window.setTimeout(() => {
+      if (!locPromptHandledForLaunch) {
+        setLocModalError("");
+        setLocModalOpen(true);
+      }
+    }, 260);
+  }, [buyerLoc]);
+
+  // Step 1: Open the Enable/Disable notification card on app open whenever notifications are off
   useEffect(() => {
     if (!loaderUnmounted || notifPromptHandledForLaunch) return;
     if (notificationsEnabled || notificationPermission === "unsupported") {
       notifPromptHandledForLaunch = true;
+      maybeOpenLocationModal();
       return;
     }
     const timer = window.setTimeout(() => {
@@ -470,7 +511,7 @@ export default function ShopApp() {
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [loaderUnmounted, notificationsEnabled, notificationPermission]);
+  }, [loaderUnmounted, notificationsEnabled, notificationPermission, maybeOpenLocationModal]);
 
   const handleEnableNotificationsFromModal = useCallback(async () => {
     setNotifEnabling(true);
@@ -480,20 +521,73 @@ export default function ShopApp() {
       notifPromptHandledForLaunch = true;
       setNotifEnabling(false);
       setNotifModalOpen(false);
+      maybeOpenLocationModal();
     }
-  }, [enableAppNotifications]);
+  }, [enableAppNotifications, maybeOpenLocationModal]);
 
   const handleDisableNotificationsFromModal = useCallback(() => {
     notifPromptHandledForLaunch = true;
     setNotifModalOpen(false);
     disableAppNotifications();
-  }, [disableAppNotifications]);
+    maybeOpenLocationModal();
+  }, [disableAppNotifications, maybeOpenLocationModal]);
 
   const handleDismissNotificationsModal = useCallback(() => {
     if (notifEnabling) return;
     notifPromptHandledForLaunch = true;
     setNotifModalOpen(false);
-  }, [notifEnabling]);
+    maybeOpenLocationModal();
+  }, [notifEnabling, maybeOpenLocationModal]);
+
+  const handleSkipLocationModal = useCallback(() => {
+    locPromptHandledForLaunch = true;
+    setLocModalError("");
+    setLocModalOpen(false);
+  }, []);
+
+  const handleUseGpsFromModal = useCallback(() => {
+    if (!navigator.geolocation) {
+      setLocModalError("GPS is not supported on this device.");
+      return;
+    }
+    setLocModalError("");
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const addr = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+          const next = {
+            lat: addr.lat ?? pos.coords.latitude,
+            lon: addr.lon ?? pos.coords.longitude,
+            area: addr.area || "",
+            city: addr.city || "",
+            district: addr.district || "",
+            state: addr.state || "",
+            label:
+              addr.display_name ||
+              [addr.area || addr.city, addr.district, addr.state].filter(Boolean).join(", ") ||
+              "Live GPS",
+          };
+          setBuyerLoc(next);
+          setLocQuery("");
+          setLocResults([]);
+          setSort("recommended");
+          locPromptHandledForLaunch = true;
+          setLocModalOpen(false);
+          showToast(`Showing fresh fish near ${next.label}.`, { title: "GPS Location Set" });
+        } catch (err) {
+          setLocModalError(err.message || "Could not detect address. Please try again.");
+        } finally {
+          setGpsLoading(false);
+        }
+      },
+      () => {
+        setGpsLoading(false);
+        setLocModalError("Location permission denied. Allow GPS in phone settings or tap Not Now.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }, [showToast]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -800,6 +894,7 @@ export default function ShopApp() {
           activeView === "ask-ai" ||
           cartOpen ||
           notifModalOpen ||
+          locModalOpen ||
           Boolean(selectedListing)
         }
         onRefresh={handlePullRefresh}
@@ -2423,7 +2518,7 @@ export default function ShopApp() {
         />
       )}
 
-      {/* Notification Permission Popup Card (shows on app open when disabled/not granted) */}
+      {/* Notification Permission Popup Card (Step 1 on app open) */}
       <NotificationPermissionModal
         open={notifModalOpen}
         permission={notificationPermission}
@@ -2432,6 +2527,15 @@ export default function ShopApp() {
         onEnable={handleEnableNotificationsFromModal}
         onDisable={handleDisableNotificationsFromModal}
         onClose={handleDismissNotificationsModal}
+      />
+
+      {/* GPS Location Permission Popup Card (Step 2, right after Notification card) */}
+      <LocationPermissionModal
+        open={locModalOpen}
+        detecting={gpsLoading}
+        error={locModalError}
+        onUseGps={handleUseGpsFromModal}
+        onSkip={handleSkipLocationModal}
       />
 
       {/* Product Detail & Checkout Modal (includes auto WhatsApp 1st message + SMS + Call) */}

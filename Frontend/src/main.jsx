@@ -21,6 +21,35 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import { LanguageProvider } from "./context/LanguageContext.jsx";
 import { UIProvider } from "./context/UIContext.jsx";
 
+if (typeof window !== "undefined") {
+  // Disable accidental pinch-to-zoom, iOS gesture zoom, and double-tap zoom
+  // so Android & iOS installed app users get a crisp locked native-app experience.
+  const preventMultiTouchZoom = (e) => {
+    if (e.touches && e.touches.length > 1) {
+      e.preventDefault();
+    }
+  };
+  const preventGestureZoom = (e) => {
+    e.preventDefault();
+  };
+  let lastTouchEnd = 0;
+  const preventDoubleTapZoom = (e) => {
+    const now = Date.now();
+    if (now - lastTouchEnd <= 300) {
+      const target = e.target;
+      if (!target?.closest?.("input, textarea, select")) {
+        e.preventDefault();
+      }
+    }
+    lastTouchEnd = now;
+  };
+  document.addEventListener("touchmove", preventMultiTouchZoom, { passive: false });
+  document.addEventListener("gesturestart", preventGestureZoom, { passive: false });
+  document.addEventListener("gesturechange", preventGestureZoom, { passive: false });
+  document.addEventListener("gestureend", preventGestureZoom, { passive: false });
+  document.addEventListener("touchend", preventDoubleTapZoom, { passive: false });
+}
+
 if (typeof window !== "undefined" && "serviceWorker" in navigator) {
   let refreshing = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {

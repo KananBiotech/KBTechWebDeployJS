@@ -21,10 +21,16 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    touch-action: pan-x pan-y;
   }
   body {
     @apply bg-ink text-cream font-sans antialiased;
     text-rendering: optimizeLegibility;
+    touch-action: pan-x pan-y;
+  }
+  button,
+  a {
+    touch-action: manipulation;
   }
   ::selection {
     background: var(--color-mint);
