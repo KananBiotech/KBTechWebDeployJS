@@ -225,23 +225,84 @@ export default function KBTechAssistantPage({
   const [dislikeNote, setDislikeNote] = useState("");
 
   const fileInputRef = useRef(null);
-  const scrollEndRef = useRef(null);
+  const threadRef = useRef(null);
   const textareaRef = useRef(null);
   const recognitionRef = useRef(null);
   const audioRef = useRef(null);
   const sentInitialRef = useRef("");
+  const [viewportBox, setViewportBox] = useState({
+    height: null,
+    top: 0,
+    keyboardOpen: false,
+  });
 
   const activeLang = useMemo(
     () => LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0],
     [langCode],
   );
 
+  // Keep header & composer perfectly locked above the Android/iOS soft keyboard
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+
+    const vv = window.visualViewport;
+    let maxHeight = vv ? vv.height : window.innerHeight;
+
+    const syncViewport = () => {
+      if (!vv) return;
+      if (vv.height > maxHeight) maxHeight = vv.height;
+      const keyboardOpen = maxHeight - vv.height > 120;
+      setViewportBox({
+        height: Math.round(vv.height),
+        top: Math.max(0, Math.round(vv.offsetTop || 0)),
+        keyboardOpen,
+      });
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+      if (keyboardOpen && threadRef.current) {
+        window.requestAnimationFrame(() => {
+          threadRef.current?.scrollTo({
+            top: threadRef.current.scrollHeight,
+            behavior: "auto",
+          });
+        });
+      }
+    };
+
+    if (vv) {
+      syncViewport();
+      vv.addEventListener("resize", syncViewport);
+      vv.addEventListener("scroll", syncViewport);
+    }
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overscrollBehavior = prevBodyOverscroll;
+      if (vv) {
+        vv.removeEventListener("resize", syncViewport);
+        vv.removeEventListener("scroll", syncViewport);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     setSessions(readAssistantSessions(user?.id));
   }, [user?.id]);
 
+  // Scroll ONLY the inner message thread (never scrollIntoView, which pushes the fixed header off-screen on mobile)
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = threadRef.current;
+    if (!el) return;
+    window.requestAnimationFrame(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    });
   }, [messages, isThinking]);
 
   useEffect(() => {
@@ -662,7 +723,14 @@ export default function KBTechAssistantPage({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-[#f8faf8] text-ink">
+    <div
+      className="fixed inset-x-0 top-0 bottom-0 z-50 flex overflow-hidden bg-[#f8faf8] text-ink"
+      style={
+        viewportBox.height != null
+          ? { height: `${viewportBox.height}px`, top: `${viewportBox.top}px`, bottom: "auto" }
+          : undefined
+      }
+    >
       {/* Mobile Drawer Backdrop */}
       {drawerOpen && (
         <div
@@ -783,7 +851,7 @@ export default function KBTechAssistantPage({
       </aside>
 
       {/* Main Chat Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Clean single-row header: [☰] [Logo] Your KBTech Assistant ... [EN | বাংলা | हिन्दी] */}
         <header className="shrink-0 border-b border-ink/10 bg-white/95 px-2.5 py-2.5 backdrop-blur-md sm:px-5 sm:py-3">
           <div className="flex items-center justify-between gap-2">
@@ -841,7 +909,10 @@ export default function KBTechAssistantPage({
         </header>
 
         {/* Scrollable Message Thread */}
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+        <div
+          ref={threadRef}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 sm:py-6"
+        >
           <div className="mx-auto max-w-3xl space-y-6">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center pt-6 pb-8 text-center sm:pt-12">
@@ -1079,12 +1150,18 @@ export default function KBTechAssistantPage({
               </div>
             )}
 
-            <div ref={scrollEndRef} />
+            <div className="h-1" />
           </div>
         </div>
 
         {/* Pinned ChatGPT-Style Bottom Composer */}
-        <div className="shrink-0 border-t border-ink/8 bg-white/95 px-3 pt-2.5 pb-3 backdrop-blur-md sm:px-6 sm:pb-4">
+        <div
+          className={`shrink-0 border-t border-ink/8 bg-white/95 px-3 pt-2 backdrop-blur-md sm:px-6 ${
+            viewportBox.keyboardOpen
+              ? "pb-2"
+              : "pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4"
+          }`}
+        >
           <div className="mx-auto max-w-3xl space-y-2">
             {attachedImage && (
               <div className="inline-flex items-center gap-2 rounded-2xl border border-emerald/25 bg-sage/60 p-1.5 pr-2.5">
@@ -1137,6 +1214,15 @@ export default function KBTechAssistantPage({
                 rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onFocus={() => {
+                  window.setTimeout(() => {
+                    if (window.scrollY !== 0) window.scrollTo(0, 0);
+                    threadRef.current?.scrollTo({
+                      top: threadRef.current.scrollHeight,
+                      behavior: "smooth",
+                    });
+                  }, 220);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -1171,9 +1257,11 @@ export default function KBTechAssistantPage({
               </button>
             </form>
 
-            <p className="text-center text-[10px] text-ink/45">
-              Your KBTech Assistant • Kanan Biotech Pvt. Ltd. • Market search, Fish Doctor &amp; company help.
-            </p>
+            {!viewportBox.keyboardOpen && (
+              <p className="text-center text-[10px] text-ink/45">
+                Your KBTech Assistant • Kanan Biotech Pvt. Ltd. • Market search, Fish Doctor &amp; company help.
+              </p>
+            )}
           </div>
         </div>
       </div>
