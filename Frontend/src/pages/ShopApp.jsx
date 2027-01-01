@@ -39,6 +39,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import ListingDetailModal from "../components/community/ListingDetailModal.jsx";
 import OrdersPanel from "../components/community/OrdersPanel.jsx";
 import NotificationPermissionModal from "../components/shop/NotificationPermissionModal.jsx";
+import PullToRefresh from "../components/shop/PullToRefresh.jsx";
 import ExploreServicesSection from "../components/shop/farm/ExploreServicesSection.jsx";
 import FarmSeasonWorkspace from "../components/shop/farm/FarmSeasonWorkspace.jsx";
 import FishProductPage from "../components/shop/FishProductPage.jsx";
@@ -785,8 +786,25 @@ export default function ShopApp() {
 
   const activeSlide = HERO_SLIDES[slideIdx];
 
+  const handlePullRefresh = useCallback(async () => {
+    const tasks = [loadProducts()];
+    if (user) tasks.push(loadBuyerOrders());
+    await Promise.allSettled(tasks);
+  }, [loadBuyerOrders, loadProducts, user]);
+
   return (
-    <div className="flex min-h-dvh flex-col bg-cream pb-16 text-ink md:pb-0">
+    <div className="flex min-h-dvh flex-col overscroll-y-contain bg-cream pb-16 text-ink md:pb-0">
+      {/* ── Native Android/iOS-style Pull-to-Refresh Spinner under header ── */}
+      <PullToRefresh
+        disabled={
+          activeView === "ask-ai" ||
+          cartOpen ||
+          notifModalOpen ||
+          Boolean(selectedListing)
+        }
+        onRefresh={handlePullRefresh}
+      />
+
       {/* ── Biblo-style blurred backdrop video loading overlay ── */}
       {!loaderUnmounted && (
         <div
