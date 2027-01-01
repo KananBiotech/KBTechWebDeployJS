@@ -47,6 +47,26 @@
       "path": "/workspace",
       "title": "Workspace - signed-in aquaculture support",
       "content": "The KBTech Workspace (Kanan Biotech Private Limited) is the signed-in dashboard for personalised fish-health, disease and farm-management guidance. Visitors can ask up to 5 free questions in the public assistant before signing in; registered members get unlimited AI chat, Workspace tools, and full access to the Contact us form."
+    },
+    {
+      "path": "/app",
+      "title": "KBTech Fresh Fish Store & Marketplace App",
+      "content": "Yes! KBTech (Kanan Biotech Private Limited) operates the KBTech Fresh Fish Store online marketplace (/app and /community) where verified farms sell and buyers buy fresh fish (Rohu, Catla, Mrigal, Tilapia, Pangasius, Prawn, Shrimp, Dry Fish), fish seed and fingerlings, fish feed and medicine, and pond equipment directly at farm-gate prices. Buyers can search nearby farms by GPS or area, view full product detail pages, add to cart, place orders, track live delivery status, and contact sellers directly via Call, WhatsApp, or SMS."
+    },
+    {
+      "path": "/app?tab=services",
+      "title": "Farm Management Season Hub (Explore Our Services)",
+      "content": "Inside the KBTech app under Explore Our Services, Farmers, Doctors, and Users can manage an entire fish season in one place across 4 sections: (1) Water Application (Liming with CaO, CaCO3, CaMg(CO3)2, Salt + KMnO4, Probiotic, Minerals, Sanitizer, Zeolite + Gas, Fertilization), (2) Water Parameter (pH, Ammonia, Hardness plus optional DO, Temperature, Secchi depth, Alkalinity, Salinity with trend graphs), (3) Sampling Details (ABW in gm, Weight gain in g, Estimated SR %, Est. Biomass in kg, and Remarks with growth curves), and (4) Financial Account (Inputs vs Sales ledger, investment breakdown donut chart, monthly Inputs vs Sales bar chart, ROI %, net profit or loss analysis, and CSV report export)."
+    },
+    {
+      "path": "/app?tab=ai",
+      "title": "Your KBTech Assistant (ChatGPT-style Help Agent & Fish Doctor)",
+      "content": "Your KBTech Assistant inside the app combines live nearby fish product search (returning clickable View Product & Buy cards), AI Fish Doctor (BN / EN / HI voice input, Listen audio playback, and fish/pond photo analysis), and full KBTech company, website, and service knowledge."
+    },
+    {
+      "path": "/download",
+      "title": "Download & Install KBTech App (Android, iOS, Windows)",
+      "content": "KBTech can be installed as an app on Android phones (Chrome Install App), iPhones/iPads (Safari Add to Home Screen), and Windows laptops (KBTech.exe). Installed app users receive background push notifications for fresh fish arrivals, orders, status updates, and app updates."
     }
   ]
 }

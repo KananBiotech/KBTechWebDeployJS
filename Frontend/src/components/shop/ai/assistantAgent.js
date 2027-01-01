@@ -62,6 +62,9 @@ const BUY_INTENT_WORDS = [
   "need",
   "want",
   "buy",
+  "sell",
+  "selling",
+  "sold",
   "order",
   "purchase",
   "near",
@@ -78,7 +81,14 @@ const BUY_INTENT_WORDS = [
   "stock",
   "seller",
   "shop",
+  "store",
   "market",
+  "marketplace",
+  "listing",
+  "listings",
+  "product",
+  "products",
+  "browse",
   "where to get",
   "where can i",
   "find",
@@ -87,13 +97,15 @@ const BUY_INTENT_WORDS = [
   "deliver",
   "delivery",
   "কিনতে",
+  "বিক্রি",
   "দরকার",
   "লাগবে",
   "কাছে",
   "দাম",
   "পাওয়া যায়",
   "অর্ডার",
-  "খोज",
+  "बेच",
+  "बिक",
   "खरीदना",
   "चाहिए",
   "पास",
@@ -126,6 +138,15 @@ const COMPANY_WORDS = [
   "faq",
   "faqs",
   "website",
+  "web site",
+  "purpose",
+  "why this",
+  "what is this",
+  "this app",
+  "this website",
+  "this platform",
+  "feature",
+  "features",
   "login",
   "sign in",
   "register",
@@ -135,9 +156,12 @@ const COMPANY_WORDS = [
   "workspace",
   "partnership",
   "collaboration",
+  "service",
   "services",
   "farm management",
   "season tracker",
+  "download",
+  "install",
   "mission",
   "history",
   "established",
@@ -261,7 +285,10 @@ export function extractProductQuery(rawText) {
   }
 
   const tokens = lower.split(" ").filter((t) => t.length >= 3 && !STOP_WORDS.has(t));
-  return tokens[0] || "";
+  // Ignore generic question words like "sell", "selling", "app", "website", "available"
+  const NOISE = new Set(["sell", "selling", "sold", "app", "website", "this", "what", "which", "your", "store", "shop", "market", "marketplace", "product", "products", "listing", "listings"]);
+  const cleaned = tokens.filter((t) => !NOISE.has(t));
+  return cleaned[0] || "";
 }
 
 export function classifyAssistantIntent(text) {
@@ -270,13 +297,21 @@ export function classifyAssistantIntent(text) {
   const hasBuy = BUY_INTENT_WORDS.some((kw) => lower.includes(kw));
   const hasHealth = FISH_HEALTH_WORDS.some((kw) => lower.includes(kw));
   const hasCompany = COMPANY_WORDS.some((kw) => lower.includes(kw));
+  const asksAboutFishSales =
+    /(sell|buy|order|price|available|stock|store|shop|market).*(fish|product|item|মাছ|मछली)|(fish|product|item|মাছ|मछली).*(sell|buy|order|price|available|stock|store|shop|market)/.test(
+      lower,
+    );
 
-  // Explicit health questions go to Fish Doctor (unless user explicitly says buy/near me)
+  // Explicit health questions go to Fish Doctor (unless user explicitly says buy/sell/near me)
   if (hasHealth && !hasBuy) {
     return "doctor";
   }
-  // Explicit product/nearby buy requests hit the Live Product Finder
-  if ((hasProduct && hasBuy) || (hasBuy && (lower.includes("fish") || lower.includes("মাছ") || lower.includes("मछली") || lower.includes("near")))) {
+  // Explicit product/nearby buy or "any fish sell in this app?" queries hit the Live Product Finder
+  if (
+    asksAboutFishSales ||
+    (hasProduct && hasBuy) ||
+    (hasBuy && (lower.includes("fish") || lower.includes("মাছ") || lower.includes("मछली") || lower.includes("near")))
+  ) {
     return "product";
   }
   // Bare fish species query like "rohu fish" or "prawn"
@@ -352,11 +387,14 @@ export async function searchNearbyProducts({
       reply = `${buyerLoc?.label ? `**${buyerLoc.label}** के पास ` : ""}**${label}** के लिए **${top.length}** विकल्प मिले। किसी भी **View Product & Buy** बटन पर टैप करके उत्पाद पेज खोलें, ऑर्डर करें या सीधे फ़ार्म से संपर्क करें:`;
     } else {
       const first = top[0];
-      reply = `I found **${top.length}** ${label} listing${top.length === 1 ? "" : "s"}${locText}${
-        wantsCheapest ? " sorted by lowest price" : ""
-      }. Starting from **${formatINR(first.price)}/${first.unit || "kg"}**${
-        first.proximity_label ? ` (${first.proximity_label})` : ""
-      }.\n\nTap **View Product & Buy** on any option below to open the full product page, order, or contact the farm:`;
+      const asksCatalog = !searchTerm && /\b(sell|selling|available|what fish|any fish)\b/.test(lower);
+      reply = asksCatalog
+        ? `**Yes!** KBTech (**Kanan Biotech Private Limited**) includes the **KBTech Fresh Fish Store** marketplace where verified farms sell fresh fish, fingerlings, feed, and pond equipment directly to buyers.\n\nHere are **${top.length}** live listing${top.length === 1 ? "" : "s"}${locText} starting from **${formatINR(first.price)}/${first.unit || "kg"}**. Tap **View Product & Buy** on any item below to open the product page, order, or contact the farm:`
+        : `I found **${top.length}** ${label} listing${top.length === 1 ? "" : "s"}${locText}${
+            wantsCheapest ? " sorted by lowest price" : ""
+          }. Starting from **${formatINR(first.price)}/${first.unit || "kg"}**${
+            first.proximity_label ? ` (${first.proximity_label})` : ""
+          }.\n\nTap **View Product & Buy** on any option below to open the full product page, order, or contact the farm:`;
     }
   } else if (language === "bn") {
     reply = `এই মুহূর্তে **${label}**-এর কোনো তালিকা পাওয়া যায়নি। অনুগ্রহ করে আপনার ডেলিভারি লোকেশন পরিবর্তন করুন অথবা অন্য মাছের নাম (যেমন রুই, কাতলা, চিংড়ি) লিখে খুঁজুন।`;
@@ -395,14 +433,17 @@ export async function answerFromCompanyKnowledge(question, language = "en") {
   const tokens = qNorm.split(" ").filter((t) => t.length >= 2);
 
   if (knowledge?.pages?.length) {
-    // Handle quick direct facts cleanly
+    // Handle quick direct facts cleanly — ALWAYS accurate to the full current app & website!
+    if (/purpose|why this|what is this|what does|about this (app|website|platform)|feature|what can (i|you) do/.test(qNorm)) {
+      return `**KBTech (${knowledge.company_full_name})** is an all-in-one aquascience, fresh fish marketplace, and farm-management platform built for **farmers, buyers, and fish doctors**:\n• **Fresh Fish Store Marketplace (/app & /community):** Buy & sell fresh fish (Rohu, Catla, Tilapia, Prawn, Dry Fish), fingerlings, feed, medicine & pond equipment directly from verified nearby farms with cart, checkout, order tracking, and Call/WhatsApp/SMS contact.\n• **Farm Management Season Hub:** Track **Water Application** (Liming CaO/CaCO₃/CaMg(CO₃)₂, Salt + KMnO₄, Probiotic, Minerals, Sanitizer, Zeolite + Gas, Fertilization), **Water Parameter** (pH, Ammonia, Hardness), **Sampling Details** (ABW, Weight gain, SR, Biomass, Remarks), and **Financial Account (Inputs vs Sales)** with graphs, ROI, profit & loss analysis.\n• **Your KBTech Assistant & AI Fish Doctor:** Live voice & photo help in **EN / বাংলা / हिन्दी**, nearby fish finder with buy links, and full company info.\n• **Installable App (/download):** Works on Android, iOS & Windows with live background notifications.`;
+    }
     if (/director|founder|owner|who started|who founded|established|when/.test(qNorm)) {
       return `**${knowledge.company_full_name}** (KBTech) was founded in **${knowledge.founded_year}** by **Arindam Mondal** and is led by directors **${knowledge.directors.join(" and ")}**. Contact email: **${knowledge.email}**.`;
     }
     if (/email|contact|reach|phone|support/.test(qNorm)) {
       return `You can reach **KBTech (${knowledge.company_full_name})** at **${knowledge.email}** or call **+91 95478 99170**. You can also use the **Contact us** page (/contact) for fish-health guidance, partnerships (call back within 24 hours), or feedback.`;
     }
-    if (/team|arpan|kaushik|lokenath|sayan|developer|website/.test(qNorm)) {
+    if (/team|arpan|kaushik|lokenath|sayan|developer/.test(qNorm)) {
       return `KBTech's website, server management, and AI/ML tools are built by **Arpan Patra, Kaushik Das, Lokenath Banarjee, and Sayan** under the leadership of directors **Arindam Mondal** and **Suchandra Mondal**.`;
     }
     if (/farm management|season|water parameter|sampling|profit|loss|hardness|liming/.test(qNorm)) {

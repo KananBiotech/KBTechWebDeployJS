@@ -7,16 +7,17 @@ import {
   Check,
   Copy,
   Fish,
+  Home,
   ImagePlus,
   Loader2,
   MapPin,
   Menu,
-  MessageSquare,
   Mic,
-  Plus,
+  Search,
   ShoppingBag,
   Sparkles,
   Square,
+  SquarePen,
   Stethoscope,
   ThumbsDown,
   ThumbsUp,
@@ -203,6 +204,8 @@ export default function KBTechAssistantPage({
 }) {
   const [langCode, setLangCode] = useState("en");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [chatSearch, setChatSearch] = useState("");
   const [sessions, setSessions] = useState(() => readAssistantSessions(user?.id));
   const [activeSessionId, setActiveSessionId] = useState(() => `chat-${Date.now()}`);
   const [messages, setMessages] = useState([]);
@@ -594,12 +597,12 @@ export default function KBTechAssistantPage({
             replyText =
               "Photo analysis could not reach the Fish Doctor server right now. Please try again in a moment or check your internet connection.";
           }
+        } else if (intent === "company") {
+          setThinkingLabel("Checking KBTech platform knowledge...");
+          replyText = await answerFromCompanyKnowledge(text, langCode);
+          source = "kbtech";
         } else {
-          setThinkingLabel(
-            intent === "company"
-              ? "Checking KBTech company knowledge..."
-              : "Your KBTech Assistant is thinking...",
-          );
+          setThinkingLabel("Your KBTech Assistant is thinking...");
           const ctrl = new AbortController();
           const timer = window.setTimeout(() => ctrl.abort(), 6000);
           try {
@@ -609,20 +612,6 @@ export default function KBTechAssistantPage({
             );
             source = "kbtech";
           } catch {
-            // If backend is unreachable, use local company-knowledge.json OR voice doctor if logged in
-            if (user && intent === "general") {
-              try {
-                const res = await askVoiceAssistant({
-                  question: text,
-                  language: langCode,
-                  history: historyForApi,
-                });
-                replyText = res?.answer || res?.reply || "";
-                source = "doctor";
-              } catch {
-                // fall through
-              }
-            }
             if (!replyText) {
               replyText = await answerFromCompanyKnowledge(text, langCode);
               source = "kbtech";
@@ -702,7 +691,15 @@ export default function KBTechAssistantPage({
     setInput("");
     setAttachedImage(null);
     setDrawerOpen(false);
+    setSearchOpen(false);
+    setChatSearch("");
   };
+
+  const filteredSessions = useMemo(() => {
+    const q = chatSearch.trim().toLowerCase();
+    if (!q) return sessions;
+    return sessions.filter((s) => (s.title || "").toLowerCase().includes(q));
+  }, [sessions, chatSearch]);
 
   const openSavedSession = (sess) => {
     stopSpeaking();
@@ -739,114 +736,186 @@ export default function KBTechAssistantPage({
         />
       )}
 
-      {/* ChatGPT-Style Sidebar (Chat History + Quick Tools) */}
+      {/* ChatGPT-Style Navigation & Chat History Drawer */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-ink/10 bg-ink text-cream transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-30 flex w-[80vw] max-w-[300px] flex-col border-r border-white/10 bg-[#141716] text-white transition-transform duration-200 lg:static lg:w-72 lg:translate-x-0 ${
           drawerOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-cream/10 px-4 py-3.5">
+        {/* Top Navigation List (ChatGPT mobile style: Home pill, Farm Management, Fish Doctor, Fresh Fish Market) */}
+        <div className="space-y-1 px-3 pt-4 pb-3">
           <button
             type="button"
             onClick={() => {
               setDrawerOpen(false);
               onBack?.();
             }}
-            title="Go to Home"
-            className="flex min-w-0 items-center gap-2.5 text-left transition-opacity hover:opacity-85"
+            className="flex h-11 w-full items-center gap-3.5 rounded-full bg-white/10 px-4 text-left text-[15px] font-semibold text-white transition-colors hover:bg-white/16"
           >
-            <img
-              src="/kbtech-icon-192.png"
-              alt="KBTech"
-              className="size-8 shrink-0 rounded-lg bg-white object-cover"
-            />
-            <span className="truncate text-sm font-bold text-white">
-              KBTech Assistant
-            </span>
+            <Home className="size-5 shrink-0 text-white" strokeWidth={2} />
+            <span>Home</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(false)}
-            aria-label="Close sidebar"
-            className="grid size-8 place-items-center rounded-lg text-cream/65 hover:bg-cream/10 lg:hidden"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
 
-        <div className="p-3">
-          <button
-            type="button"
-            onClick={startNewChat}
-            className="flex h-10 w-full items-center gap-2 rounded-xl border border-mint/25 bg-mint/12 px-3 text-xs font-bold text-mint transition-colors hover:bg-mint hover:text-ink"
-          >
-            <Plus className="size-4" />
-            New Chat
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-3 pb-3">
-          <p className="mb-1.5 px-2 text-[10px] font-bold tracking-wider text-cream/45 uppercase">
-            Recent Chats
-          </p>
-          {sessions.length === 0 ? (
-            <p className="px-2 py-3 text-xs text-cream/45">
-              No saved chats yet. Ask anything to start!
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {sessions.map((sess) => (
-                <li key={sess.id} className="group flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openSavedSession(sess)}
-                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
-                      activeSessionId === sess.id
-                        ? "bg-cream/14 font-semibold text-white"
-                        : "text-cream/70 hover:bg-cream/8 hover:text-white"
-                    }`}
-                  >
-                    <MessageSquare className="size-3.5 shrink-0 opacity-60" />
-                    <span className="truncate">{sess.title}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Delete chat"
-                    onClick={() => deleteSavedSession(sess.id)}
-                    className="grid size-7 shrink-0 place-items-center rounded-lg text-cream/40 hover:bg-red-500/20 hover:text-red-300"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* Quick App Shortcuts */}
-        <div className="space-y-1 border-t border-cream/10 p-3 text-xs">
           <button
             type="button"
             onClick={() => {
               setDrawerOpen(false);
               onOpenFarmServices?.("overview");
             }}
-            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-cream/75 hover:bg-cream/10 hover:text-mint"
+            className="flex h-11 w-full items-center gap-3.5 rounded-full px-4 text-left text-[15px] font-medium text-white/90 transition-colors hover:bg-white/8"
           >
-            <BarChart3 className="size-4 text-mint" />
-            Farm Management Hub
+            <BarChart3 className="size-5 shrink-0 text-white/85" strokeWidth={1.9} />
+            <span>Farm Management</span>
           </button>
+
           <button
             type="button"
             onClick={() => {
-              setDrawerOpen(false);
-              onBack?.();
+              startNewChat();
+              sendMessage(
+                langCode === "bn"
+                  ? "পুকুরের জল ও মাছের স্বাস্থ্য সম্পর্কে পরামর্শ দিন"
+                  : langCode === "hi"
+                    ? "तालाब के पानी और मछली स्वास्थ्य पर सलाह दें"
+                    : "How can I check my pond water and fish health today?",
+              );
             }}
-            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-cream/75 hover:bg-cream/10 hover:text-white"
+            className="flex h-11 w-full items-center gap-3.5 rounded-full px-4 text-left text-[15px] font-medium text-white/90 transition-colors hover:bg-white/8"
           >
-            <ArrowLeft className="size-4" />
-            Back to Fresh Fish Store
+            <Stethoscope className="size-5 shrink-0 text-white/85" strokeWidth={1.9} />
+            <span>Fish Doctor</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              startNewChat();
+              sendMessage(
+                langCode === "bn"
+                  ? "এই অ্যাপে কী কী মাছ বিক্রি হয়?"
+                  : langCode === "hi"
+                    ? "इस ऐप में कौन-सी मछली मिलती है?"
+                    : "any fish sell in this app?",
+              );
+            }}
+            className="flex h-11 w-full items-center gap-3.5 rounded-full px-4 text-left text-[15px] font-medium text-white/90 transition-colors hover:bg-white/8"
+          >
+            <Fish className="size-5 shrink-0 text-white/85" strokeWidth={1.9} />
+            <span>Fresh Fish Market</span>
+          </button>
+        </div>
+
+        <div className="mx-4 border-t border-white/10" />
+
+        {/* Optional Live Search Bar (toggled by bottom 🔍 button) */}
+        {searchOpen && (
+          <div className="px-4 pt-3">
+            <div className="flex h-9 items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3">
+              <Search className="size-3.5 shrink-0 text-white/50" />
+              <input
+                type="text"
+                autoFocus
+                value={chatSearch}
+                onChange={(e) => setChatSearch(e.target.value)}
+                placeholder="Search chats..."
+                className="w-full bg-transparent text-xs text-white outline-none placeholder:text-white/45"
+              />
+              {chatSearch && (
+                <button
+                  type="button"
+                  onClick={() => setChatSearch("")}
+                  aria-label="Clear search"
+                  className="text-white/50 hover:text-white"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Clean Chats History List */}
+        <div className="flex-1 overflow-y-auto px-3 pt-4 pb-20">
+          <p className="mb-2 px-3 text-[12px] font-semibold text-white/55">
+            Chats
+          </p>
+          {filteredSessions.length === 0 ? (
+            <p className="px-3 py-3 text-xs text-white/40">
+              {chatSearch ? "No matching chats." : "No saved chats yet. Ask anything to start!"}
+            </p>
+          ) : (
+            <ul className="space-y-0.5">
+              {filteredSessions.map((sess) => {
+                const isActive = activeSessionId === sess.id;
+                return (
+                  <li key={sess.id} className="group flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openSavedSession(sess)}
+                      className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14px] transition-colors ${
+                        isActive
+                          ? "font-semibold text-white"
+                          : "font-normal text-white/85 hover:bg-white/8"
+                      }`}
+                    >
+                      <span className="truncate">{sess.title}</span>
+                      {isActive && (
+                        <span
+                          className="size-2 shrink-0 rounded-full bg-mint"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete chat"
+                      onClick={() => deleteSavedSession(sess.id)}
+                      className="grid size-8 shrink-0 place-items-center rounded-full text-white/35 transition-colors hover:bg-red-500/20 hover:text-red-300"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* Floating ChatGPT-style Bottom Dock: [New] pill on left + [Search | Close] pill on right */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-[#141716] via-[#141716]/95 to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={startNewChat}
+            className="pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full bg-mint px-5 text-[14px] font-bold text-ink shadow-lg transition-transform hover:bg-white active:scale-95"
+          >
+            <SquarePen className="size-4" strokeWidth={2.3} />
+            <span>New</span>
+          </button>
+
+          <div className="pointer-events-auto inline-flex h-11 items-center gap-0.5 rounded-full border border-white/12 bg-white/10 p-1 backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setSearchOpen((v) => !v)}
+              aria-label="Search chats"
+              title="Search chats"
+              className={`grid size-9 place-items-center rounded-full transition-colors ${
+                searchOpen
+                  ? "bg-white/20 text-mint"
+                  : "text-white/85 hover:bg-white/12 hover:text-white"
+              }`}
+            >
+              <Search className="size-4.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              aria-label="Close sidebar"
+              title="Close menu"
+              className="grid size-9 place-items-center rounded-full text-white/85 transition-colors hover:bg-white/12 hover:text-white lg:hidden"
+            >
+              <X className="size-4.5" />
+            </button>
+          </div>
         </div>
       </aside>
 

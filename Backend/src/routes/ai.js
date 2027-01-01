@@ -31,17 +31,15 @@ const COMPANY_TOPIC_WORDS = [
 ];
 
 const WEBSITE_OVERVIEW =
-  "KBTech (full name: Kanan Biotech Private Limited) is an aquafarming and aquascience company " +
+  "KBTech (full name: Kanan Biotech Private Limited) is an aquascience, fresh fish marketplace, and farm-management platform " +
   "established in 2021 by Arindam Mondal and led by directors Arindam Mondal and Suchandra Mondal. " +
-  "The company supports fish farmers with research, practical aquaculture knowledge, fish-health guidance, " +
-  "digital tools (web development, server management, AI/ML), and medicine-manufacturing initiatives for the sector.\n\n" +
-  "Website pages:\n" +
-  "• Home (/): Overview of KBTech (Kanan Biotech Private Limited) and its aquaculture mission.\n" +
-  "• About (/about): Company history, mission, directors (Arindam Mondal & Suchandra Mondal) and tech team.\n" +
-  "• FAQs (/faqs): Common questions about KBTech, fish doctors, services, team and account access.\n" +
-  "• Contact (/contact): Send questions, fish-health requests, partnerships (24-hour call back with phone number) or feedback. Email: info@kananbiotech.com.\n" +
-  "• Sign in (/login), Create account (/register) & Forgot password (/forgot-password): Account access with 6-digit email OTP verification.\n" +
-  "• Workspace (/workspace): Signed-in area for aquaculture support tools and unlimited AI chat.";
+  "YES — farmers can sell and buyers can buy fresh fish (Rohu, Catla, Tilapia, Prawn, Dry Fish), fingerlings, feed, medicine, and pond equipment directly from verified nearby farms.\n\n" +
+  "Website & App Features:\n" +
+  "• Fresh Fish Store Marketplace (/app & /community): Buy & sell fish directly with nearby GPS search, full product pages, cart, checkout, live order tracking, and Call/WhatsApp/SMS contact.\n" +
+  "• Farm Management Season Hub (/app?tab=services): Track Water Application (Liming, Salt + KMnO4, Probiotic, Minerals, Sanitizer, Zeolite + Gas, Fertilization), Water Parameter (pH, Ammonia, Hardness), Sampling Details (ABW, Weight gain, SR, Biomass, Remarks), and Financial Account (Inputs vs Sales) with graphs & profit/loss.\n" +
+  "• Your KBTech Assistant (/app?tab=ai) & AI Fish Doctor: EN/BN/HI voice + photo guidance, live nearby product links, and company help.\n" +
+  "• Download App (/download): Install on Android, iOS & Windows (.exe) with live notifications.\n" +
+  "• Home (/), About (/about), FAQs (/faqs), Contact (/contact — info@kananbiotech.com), Login/Register (OTP), Workspace (/workspace).";
 
 const GUEST_LIMIT_MESSAGE =
   "You have used all 5 free questions. Please create an account or sign in first — " +

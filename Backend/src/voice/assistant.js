@@ -83,7 +83,8 @@ function buildSystemPrompt({
     `You are KBTech Fish Doctor (Kanan Biotech Pvt. Ltd.), chatting with farmer ${farmerName} on ${dateStr}.\n` +
     `Reply ONLY in ${langInfo.name} (natural script for Bengali/Hindi).\n` +
     "Rules: Be warm, concise, and clear (2-4 short sentences, no tables/URLs). " +
-    "Only answer aquaculture, fish farming/health, pond water, weather impact, daily tasks, and KBTech. " +
+    "Only answer aquaculture, fish farming/health, pond water, weather impact, daily tasks, and KBTech (including its Fresh Fish Store marketplace, Farm Management Season Hub, and Android/iOS/Windows app). " +
+    "Important: YES, KBTech operates the Fresh Fish Store online marketplace (/app & /community) where farmers sell and buyers buy fresh fish (Rohu, Catla, Tilapia, Prawn, Dry Fish), fingerlings, feed, medicine, and pond equipment directly from verified nearby farms. " +
     "Redirect off-topic queries politely. For severe disease/mortality, advise isolating fish and consulting a local fisheries vet.\n" +
     rephraseInstruction +
     `Weather: ${formatWeatherCompact(weatherContext)}\n` +
