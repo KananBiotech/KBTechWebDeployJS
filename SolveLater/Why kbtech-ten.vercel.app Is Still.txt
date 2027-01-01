@@ -1,0 +1,19 @@
+Why kbtech-ten.vercel.app Is Still Showing (Honest Answer)
+
+It is impossible to hide kbtech-ten.vercel.app using JavaScript, CSS, manifest.webmanifest, or sw.js on a Chrome PWA notification.
+
+Google Chrome forces the website domain (KBTech · kbtech-ten.vercel.app · now) into the header of every browser/PWA notification as an anti-phishing security rule.
+Same reason the small top-left logo is white monochrome: Android OS itself forces the tiny header badge icon to be a white silhouette for all apps (even Navi's left icon is white-only; your real full-color KBTech logo appears on the right side).
+The Only Real Way to Remove kbtech-ten.vercel.app (Make It Look Like Navi)
+
+Package KBTech as a native Android APK using Trusted Web Activity (TWA) with Notification Delegation enabled:
+
+Go to PWABuilder.com, enter https://kbtech-ten.vercel.app, and click Package for Stores → Android.
+In the Android options, make sure Notification Delegation is enabled (this routes notifications through the native KBTech APK instead of Chrome).
+Download the generated package — it gives you:
+Your installable .apk / .aab file
+Your assetlinks.json file (with your app's package_name and sha256_cert_fingerprints)
+Put assetlinks.json at Frontend/public/.well-known/assetlinks.json and redeploy Frontend on Vercel.
+Users install the KBTech APK (instead of Chrome "Add to Home Screen") → Android verifies ownership and hides kbtech-ten.vercel.app completely:
+Notification header becomes: [KBTech logo] KBTech · now (no URL!)
+Full-color KBTech logo remains on the right side

@@ -38,6 +38,7 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import ListingDetailModal from "../components/community/ListingDetailModal.jsx";
 import OrdersPanel from "../components/community/OrdersPanel.jsx";
+import NotificationPermissionModal from "../components/shop/NotificationPermissionModal.jsx";
 import ShopCartView from "../components/shop/ShopCartView.jsx";
 import ShopCheckoutView from "../components/shop/ShopCheckoutView.jsx";
 import ShopOrderConfirmView from "../components/shop/ShopOrderConfirmView.jsx";
@@ -56,6 +57,10 @@ import { reverseGeocode } from "../services/dashboard.js";
 
 const CART_KEY = "kbtech-app-cart";
 const WISHLIST_KEY = "kbtech-app-wishlist";
+
+// Resets on every fresh app open/reload so users who chose Disable are asked again
+// next time they open the app, without re-opening on in-app route changes.
+let notifPromptHandledForLaunch = false;
 
 const HERO_SLIDES = [
   {
@@ -161,13 +166,16 @@ export default function ShopApp() {
     notificationPermission,
     notificationsEnabled,
     backgroundPushActive,
+    isIos,
     enableAppNotifications,
+    disableAppNotifications,
     toggleAppNotifications,
     sendTestNotification,
   } = useUI();
   const navigate = useNavigate();
   const location = useLocation();
-  const [notifBannerDismissed, setNotifBannerDismissed] = useState(false);
+  const [notifModalOpen, setNotifModalOpen] = useState(false);
+  const [notifEnabling, setNotifEnabling] = useState(false);
 
   const [activeView, setActiveView] = useState(() => {
     if (typeof window === "undefined") return "home";
@@ -316,6 +324,44 @@ export default function ShopApp() {
     const timer = window.setTimeout(() => setLoaderUnmounted(true), 380);
     return () => window.clearTimeout(timer);
   }, [initialReady]);
+
+  // Open the Enable/Disable notification card on app open whenever notifications are off
+  useEffect(() => {
+    if (!loaderUnmounted || notifPromptHandledForLaunch) return;
+    if (notificationsEnabled || notificationPermission === "unsupported") {
+      notifPromptHandledForLaunch = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!notifPromptHandledForLaunch) {
+        setNotifModalOpen(true);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [loaderUnmounted, notificationsEnabled, notificationPermission]);
+
+  const handleEnableNotificationsFromModal = useCallback(async () => {
+    setNotifEnabling(true);
+    try {
+      await enableAppNotifications();
+    } finally {
+      notifPromptHandledForLaunch = true;
+      setNotifEnabling(false);
+      setNotifModalOpen(false);
+    }
+  }, [enableAppNotifications]);
+
+  const handleDisableNotificationsFromModal = useCallback(() => {
+    notifPromptHandledForLaunch = true;
+    setNotifModalOpen(false);
+    disableAppNotifications();
+  }, [disableAppNotifications]);
+
+  const handleDismissNotificationsModal = useCallback(() => {
+    if (notifEnabling) return;
+    notifPromptHandledForLaunch = true;
+    setNotifModalOpen(false);
+  }, [notifEnabling]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -658,37 +704,6 @@ export default function ShopApp() {
           </button>
         </div>
       </div>
-
-      {/* ── One-tap App Notification Prompt (Android/PWA) ───── */}
-      {!notifBannerDismissed && notificationPermission === "default" && (
-        <div className="border-b border-emerald/20 bg-sage/75 px-4 py-2 text-ink">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <Bell className="size-4 shrink-0 text-emerald" aria-hidden="true" />
-              <p className="truncate text-[11px] font-medium text-ink sm:text-xs">
-                Turn on notifications for order alerts &amp; app updates.
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={enableAppNotifications}
-                className="h-7 rounded-full bg-ink px-3 text-[11px] font-bold text-mint transition-colors hover:bg-emerald hover:text-cream"
-              >
-                Enable
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss notification prompt"
-                onClick={() => setNotifBannerDismissed(true)}
-                className="grid size-7 place-items-center rounded-full text-ink/50 hover:bg-ink/10 hover:text-ink"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ── Sticky E-Commerce App Header ──────────────────────── */}
       <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/95 backdrop-blur-md">
@@ -2160,6 +2175,17 @@ export default function ShopApp() {
           );
         })}
       </nav>
+
+      {/* Notification Permission Popup Card (shows on app open when disabled/not granted) */}
+      <NotificationPermissionModal
+        open={notifModalOpen}
+        permission={notificationPermission}
+        enabling={notifEnabling}
+        isIos={isIos}
+        onEnable={handleEnableNotificationsFromModal}
+        onDisable={handleDisableNotificationsFromModal}
+        onClose={handleDismissNotificationsModal}
+      />
 
       {/* Product Detail & Checkout Modal (includes auto WhatsApp 1st message + SMS + Call) */}
       {selectedListing && user && !selectedListing.privacy_locked && (
