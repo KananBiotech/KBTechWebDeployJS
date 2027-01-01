@@ -478,13 +478,149 @@ export async function answerFromCompanyKnowledge(question, language = "en") {
   return "I'm **Your KBTech Assistant** (Kanan Biotech Private Limited). You can ask me:\n• **Find nearby fish**: *\"I need rohu fish nearby\"* or *\"lowest price prawn\"*\n• **Fish Doctor advice**: water quality, pH, ammonia, hardness, diseases, or upload a fish photo\n• **KBTech info**: company directors, services, Farm Management, or contact details (**info@kananbiotech.com**).";
 }
 
+const GREETING_ONLY_RE =
+  /^(hi|hii+|hello+|hey+|hola|namaste|nomoshkar|namskar|good\s*(morning|afternoon|evening|night)|gm|ge|ok|okay|thanks|thank\s*you|thx|yes|no|hmm+|হ্যালো|নমস্কার|হাই|नमस्ते|हेलो|हाय)[\s!.,?]*$/i;
+
+function summarizeSingleTopic(userText, assistantMsg) {
+  const raw = String(userText || "").trim();
+  const lower = normalizeText(raw);
+
+  // Product / Marketplace match
+  if (assistantMsg?.source === "market" || (assistantMsg?.products?.length > 0)) {
+    const firstProd = assistantMsg.products?.[0]?.fish_name;
+    const isLowest = /\b(cheap|lowest|low price|কম দাম|সস্তা|सस्ता)\b/.test(lower);
+    const isCatalog = /\b(sell|selling|any fish|what fish|which fish)\b/.test(lower);
+    if (isCatalog && !extractProductQuery(raw)) return "KBTech Fish Marketplace";
+    if (firstProd) {
+      return isLowest ? `Lowest Price ${firstProd}` : `Nearby ${firstProd} Listing`;
+    }
+    return "Fresh Fish Search";
+  }
+
+  // Company & Website
+  if (/director|founder|who make|who started|who founded|established|owner/.test(lower)) {
+    return "KBTech Directors & Founders";
+  }
+  if (/purpose|why this|what is this|about this (app|website|platform)|feature/.test(lower)) {
+    return "About KBTech Platform";
+  }
+  if (/\b(team|arpan|kaushik|lokenath|sayan|developer)\b/.test(lower)) {
+    return "KBTech Team Info";
+  }
+  if (/\b(email|contact|phone|reach|call|support)\b/.test(lower)) {
+    return "KBTech Contact Info";
+  }
+  if (/farm management|season|inputs vs sales|profit|loss|abw|biomass/.test(lower)) {
+    return "Farm Season Management";
+  }
+  if (/\b(login|register|sign up|sign in|otp|password)\b/.test(lower)) {
+    return "KBTech Account Help";
+  }
+  if (/\b(download|install|android|ios|exe)\b/.test(lower)) {
+    return "Install KBTech App";
+  }
+
+  // Fish Doctor / Water Quality
+  if (/ammonia|nh3|অ্যামোনিয়া|अमोनिया/.test(lower)) return "Pond Ammonia Control";
+  if (/oxygen|\bdo\b|অক্সিজেন|ऑक्सीजन/.test(lower)) return "Dissolved Oxygen Guide";
+  if (/hardness|alkalinity/.test(lower)) return "Pond Hardness Guide";
+  if (/\bph\b/.test(lower)) return "Pond pH Balance";
+  if (/liming|lime|cao|caco3|dolomite/.test(lower)) return "Pond Liming Guide";
+  if (/probiotic|zeolite|sanitizer|kmno4|fertiliz/.test(lower)) return "Water Treatment Advice";
+  if (/fcr|feed|feeding|ration/.test(lower)) return "Fish Feeding & FCR";
+  if (/disease|sick|symptom|mortality|die|dying|fungus|ich|ulcer|eus|রোগ|बीमारी/.test(lower)) {
+    return "Fish Health Diagnosis";
+  }
+
+  return "";
+}
+
+export function generateChatTitle(messages = []) {
+  // Scan ALL turns (not just message #1!) so greetings like "Hello" don't stick as the chat title
+  const turns = [];
+  for (let i = 0; i < messages.length; i += 1) {
+    const m = messages[i];
+    if (m.role !== "user") continue;
+    const next = messages[i + 1]?.role === "assistant" ? messages[i + 1] : null;
+    turns.push({ user: m, assistant: next });
+  }
+
+  if (!turns.length) return "New Chat";
+
+  // 1. Photo analysis check across all turns
+  const photoTurn = turns.find((t) => t.user?.image);
+
+  // 2. Skip pure greetings ("hi", "hello", "namaste", etc.) to find real topics
+  const meaningfulTurns = turns.filter((t) => {
+    const txt = String(t.user?.content || "").trim();
+    return txt && !GREETING_ONLY_RE.test(txt);
+  });
+
+  // 3. Collect unique topic labels across the whole conversation
+  const topicLabels = [];
+  for (const turn of meaningfulTurns) {
+    const label = summarizeSingleTopic(turn.user?.content, turn.assistant);
+    if (label && !topicLabels.includes(label)) {
+      topicLabels.push(label);
+    }
+  }
+
+  if (topicLabels.length === 1) return topicLabels[0];
+  if (topicLabels.length >= 2) {
+    // Combine concisely when the chat spans two clear topics
+    const combined = `${topicLabels[0].replace(/\s+(Info|Listing|Guide|Advice)$/, "")} & ${topicLabels[1].replace(/^KBTech\s+/, "").replace(/\s+(Info|Listing|Guide|Advice)$/, "")}`;
+    return combined.length <= 36 ? combined : topicLabels[0];
+  }
+
+  if (photoTurn) {
+    const raw = String(photoTurn.user?.content || "").trim();
+    const lower = normalizeText(raw);
+    return !raw || lower === "analyze this fish pond photo"
+      ? "Fish Health Photo Check"
+      : "Fish Photo Analysis";
+  }
+
+  // 4. Clean the first meaningful non-greeting user prompt on a word boundary
+  const bestPrompt = meaningfulTurns[0]?.user?.content || "";
+  if (bestPrompt) {
+    const cleaned = String(bestPrompt)
+      .replace(/[?.!,;:]+$/g, "")
+      .replace(
+        /^(please|hi|hello|hey|can you|could you|tell me|what is|what are|who is|who are|how to|how do i|i want to know|i need to|i need|give me)\s+/i,
+        "",
+      )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (cleaned && !GREETING_ONLY_RE.test(cleaned)) {
+      const titled = /^[a-z]/.test(cleaned)
+        ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+        : cleaned;
+      if (titled.length <= 32) return titled;
+      const cut = titled.slice(0, 32);
+      const lastSpace = cut.lastIndexOf(" ");
+      return `${lastSpace > 14 ? cut.slice(0, lastSpace) : cut}…`;
+    }
+  }
+
+  // Pure greeting conversation so far
+  return "KBTech Intro Chat";
+}
+
 export function readAssistantSessions(userId) {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(`${ASSISTANT_HISTORY_KEY}-${userId || "guest"}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((sess) => ({
+      ...sess,
+      title:
+        Array.isArray(sess?.messages) && sess.messages.length
+          ? generateChatTitle(sess.messages)
+          : sess.title || "New Conversation",
+    }));
   } catch {
     return [];
   }

@@ -34,6 +34,7 @@ import { streamChat } from "../../../services/chat.js";
 import {
   answerFromCompanyKnowledge,
   classifyAssistantIntent,
+  generateChatTitle,
   readAssistantSessions,
   saveAssistantSessions,
   searchNearbyProducts,
@@ -347,8 +348,7 @@ export default function KBTechAssistantPage({
   const persistCurrentChat = useCallback(
     (sessionId, nextMessages) => {
       if (!nextMessages.length) return;
-      const firstUser = nextMessages.find((m) => m.role === "user");
-      const title = (firstUser?.content || "Photo check").slice(0, 44);
+      const title = generateChatTitle(nextMessages);
       setSessions((prev) => {
         const filtered = prev.filter((s) => s.id !== sessionId);
         // Strip large base64 dataURLs from saved history so localStorage stays tiny
