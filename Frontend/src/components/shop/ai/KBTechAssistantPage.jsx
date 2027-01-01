@@ -29,7 +29,15 @@ import {
   X,
 } from "lucide-react";
 import { compressImageFile, formatINR } from "../../../services/community.js";
-import { askVoiceAssistant, synthesizeVoiceAudio } from "../../../services/dashboard.js";
+import {
+  askVoiceAssistant,
+  clearVoiceHistory,
+  deleteVoiceSession,
+  fetchVoiceHistory,
+  fetchVoiceSession,
+  fetchWeather,
+  synthesizeVoiceAudio,
+} from "../../../services/dashboard.js";
 import { streamChat } from "../../../services/chat.js";
 import {
   answerFromCompanyKnowledge,
@@ -39,6 +47,31 @@ import {
   saveAssistantSessions,
   searchNearbyProducts,
 } from "./assistantAgent.js";
+
+const GUEST_QUESTION_LIMIT = 5;
+const GUEST_COUNT_KEY = "kbtech-guest-questions-used";
+
+function readGuestCount() {
+  if (typeof window === "undefined") return 0;
+  try {
+    const val = Number(window.localStorage.getItem(GUEST_COUNT_KEY) || "0");
+    return Number.isFinite(val) && val > 0 ? Math.min(val, GUEST_QUESTION_LIMIT) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveGuestCount(count) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      GUEST_COUNT_KEY,
+      String(Math.min(Math.max(0, count), GUEST_QUESTION_LIMIT)),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const LANGUAGES = [
   {
@@ -211,7 +244,10 @@ export default function KBTechAssistantPage({
   const [searchOpen, setSearchOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
   const [sessions, setSessions] = useState(() => readAssistantSessions(user?.id));
-  const [activeSessionId, setActiveSessionId] = useState(() => `chat-${Date.now()}`);
+  const [activeSessionId, setActiveSessionId] = useState(() => (user ? "" : `chat-${Date.now()}`));
+  const [guestCount, setGuestCount] = useState(readGuestCount);
+  const [weatherContext, setWeatherContext] = useState(null);
+  const [loadingSessionId, setLoadingSessionId] = useState("");
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [attachedImage, setAttachedImage] = useState(null);
@@ -303,9 +339,66 @@ export default function KBTechAssistantPage({
     };
   }, []);
 
+  const activeSessionIdRef = useRef(activeSessionId);
   useEffect(() => {
-    setSessions(readAssistantSessions(user?.id));
-  }, [user?.id]);
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
+
+  const guestLimitReached = !user && guestCount >= GUEST_QUESTION_LIMIT;
+  const remainingFreeQuestions = Math.max(0, GUEST_QUESTION_LIMIT - guestCount);
+
+  // Sync live weather context & real AI-VoiceAssistantDoctor chat history for signed-in users
+  const refreshServerHistory = useCallback(async () => {
+    if (!user) return;
+    try {
+      const items = await fetchVoiceHistory({ limit: 30 });
+      if (Array.isArray(items) && items.length > 0) {
+        const mapped = items.map((item) => ({
+          id: item.session_id || item.id,
+          session_id: item.session_id || item.id,
+          title: item.title || item.question || "Saved Consultation",
+          language: item.language || "en",
+          updatedAt: item.updated_at ? new Date(item.updated_at).getTime() : Date.now(),
+          isServer: true,
+        }));
+        setSessions((prev) => {
+          const localOnly = prev.filter((s) => !s.isServer && s.messages?.length);
+          const merged = [...mapped];
+          for (const loc of localOnly) {
+            if (!merged.some((m) => m.id === loc.id)) merged.push(loc);
+          }
+          return merged;
+        });
+      }
+    } catch {
+      // Keep local cached sessions if offline
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setSessions(readAssistantSessions(null));
+      setWeatherContext(null);
+      return;
+    }
+    setSessions(readAssistantSessions(user.id));
+    refreshServerHistory();
+
+    // Load live weather context just like AI-VoiceAssistantDoctor
+    const loc =
+      buyerLoc?.lat != null
+        ? { lat: buyerLoc.lat, lon: buyerLoc.lon }
+        : user?.location?.lat != null
+          ? { lat: user.location.lat, lon: user.location.lon }
+          : buyerLoc?.city
+            ? { city: buyerLoc.city }
+            : null;
+    if (loc) {
+      fetchWeather(loc)
+        .then((w) => setWeatherContext(w))
+        .catch(() => {});
+    }
+  }, [user, buyerLoc?.lat, buyerLoc?.lon, buyerLoc?.city, refreshServerHistory]);
 
   // Close attach popover when tapping outside
   useEffect(() => {
@@ -360,7 +453,7 @@ export default function KBTechAssistantPage({
           products: m.products?.slice(0, 5),
         }));
         const next = [{ id: sessionId, title, updatedAt: Date.now(), messages: compactMsgs }, ...filtered].slice(0, 25);
-        saveAssistantSessions(user?.id, next);
+        saveAssistantSessions(user?.id, next.filter((s) => !s.isServer));
         return next;
       });
     },
@@ -563,6 +656,27 @@ export default function KBTechAssistantPage({
       const imagePayload = attachedImage?.dataUrl || "";
       if ((!text && !imagePayload) || isThinking) return;
 
+      // Enforce exact 5-free-question guest limit (shared with ChatBot.jsx via localStorage!)
+      if (!user && guestCount >= GUEST_QUESTION_LIMIT) {
+        const userMsg = {
+          id: `u-${Date.now()}`,
+          role: "user",
+          content: text || "Analyze this fish / pond photo.",
+        };
+        const limitMsg = {
+          id: `a-${Date.now() + 1}`,
+          role: "assistant",
+          content:
+            "You have used all **5 free questions**. Please **sign in** or **create an account** to continue using **Your KBTech Assistant** with unlimited chat, live AI Fish Doctor voice & photo analysis, and saved history.",
+          requiresSignIn: true,
+          source: "kbtech",
+        };
+        setMessages((prev) => [...prev, userMsg, limitMsg]);
+        setInput("");
+        setAttachedImage(null);
+        return;
+      }
+
       stopSpeaking();
       const userMsg = {
         id: `u-${Date.now()}`,
@@ -584,6 +698,9 @@ export default function KBTechAssistantPage({
       let replyText = "";
       let products = [];
       let source = "assistant";
+      let serverQuota = null;
+      let requiresSignIn = false;
+      let nextSessionId = activeSessionIdRef.current || "";
 
       try {
         if (intent === "product") {
@@ -605,14 +722,27 @@ export default function KBTechAssistantPage({
           setThinkingLabel(imagePayload ? "Analyzing fish photo..." : "Consulting AI Fish Doctor...");
           if (user) {
             try {
+              // Exact AI-VoiceAssistantDoctor data pipeline: session_id + live weather + Drive image upload + MongoDB persistence
               const res = await askVoiceAssistant({
                 question: text,
                 language: langCode,
+                weather: weatherContext || undefined,
                 image: imagePayload || undefined,
                 history: historyForApi,
+                session_id:
+                  activeSessionIdRef.current &&
+                  !String(activeSessionIdRef.current).startsWith("chat-")
+                    ? activeSessionIdRef.current
+                    : undefined,
               });
               replyText = res?.answer || res?.reply || "";
+              if (res?.session_id) {
+                nextSessionId = res.session_id;
+                activeSessionIdRef.current = res.session_id;
+                setActiveSessionId(res.session_id);
+              }
               source = "doctor";
+              refreshServerHistory();
             } catch {
               // Fall back to RAG chat below
             }
@@ -623,7 +753,14 @@ export default function KBTechAssistantPage({
             try {
               replyText = await streamChat(
                 [...historyForApi, { role: "user", content: text }],
-                { onToken: () => {}, language: langCode, signal: ctrl.signal },
+                {
+                  onToken: (_full, access, quota) => {
+                    if (access === "sign_in_required") requiresSignIn = true;
+                    if (quota) serverQuota = quota;
+                  },
+                  language: langCode,
+                  signal: ctrl.signal,
+                },
               );
               source = "kbtech";
             } catch {
@@ -648,7 +785,14 @@ export default function KBTechAssistantPage({
           try {
             replyText = await streamChat(
               [...historyForApi, { role: "user", content: text }],
-              { onToken: () => {}, language: langCode, signal: ctrl.signal },
+              {
+                onToken: (_full, access, quota) => {
+                  if (access === "sign_in_required") requiresSignIn = true;
+                  if (quota) serverQuota = quota;
+                },
+                language: langCode,
+                signal: ctrl.signal,
+              },
             );
             source = "kbtech";
           } catch {
@@ -661,6 +805,21 @@ export default function KBTechAssistantPage({
           }
         }
       } finally {
+        // Always update & enforce guest 5-question counter (even on product/local answers!)
+        if (!user) {
+          if (serverQuota && typeof serverQuota.used === "number") {
+            const clamped = Math.min(serverQuota.used, GUEST_QUESTION_LIMIT);
+            setGuestCount(clamped);
+            saveGuestCount(clamped);
+          } else {
+            setGuestCount((prev) => {
+              const next = Math.min(prev + 1, GUEST_QUESTION_LIMIT);
+              saveGuestCount(next);
+              return next;
+            });
+          }
+        }
+
         const assistantMsg = {
           id: `a-${Date.now()}`,
           role: "assistant",
@@ -669,10 +828,15 @@ export default function KBTechAssistantPage({
             "I couldn't generate an answer just now. Please try asking again.",
           products,
           source,
+          requiresSignIn,
         };
         const finalMessages = [...baseMessages, assistantMsg];
         setMessages(finalMessages);
-        persistCurrentChat(activeSessionId, finalMessages);
+        const persistId = nextSessionId || activeSessionId || `chat-${Date.now()}`;
+        if (!nextSessionId && !activeSessionId) {
+          setActiveSessionId(persistId);
+        }
+        persistCurrentChat(persistId, finalMessages);
         setIsThinking(false);
       }
     },
@@ -680,14 +844,17 @@ export default function KBTechAssistantPage({
       activeSessionId,
       attachedImage,
       buyerLoc,
+      guestCount,
       input,
       isThinking,
       langCode,
       listings,
       messages,
       persistCurrentChat,
+      refreshServerHistory,
       stopSpeaking,
       user,
+      weatherContext,
     ],
   );
 
@@ -741,22 +908,57 @@ export default function KBTechAssistantPage({
     return sessions.filter((s) => (s.title || "").toLowerCase().includes(q));
   }, [sessions, chatSearch]);
 
-  const openSavedSession = (sess) => {
+  const openSavedSession = async (sess) => {
     stopSpeaking();
-    setActiveSessionId(sess.id);
-    setMessages(sess.messages || []);
     setDrawerOpen(false);
+    const sid = sess.session_id || sess.id;
+    // Load full consultation directly from AI-VoiceAssistantDoctor backend when it's a server session
+    if (sess.isServer && user && sid) {
+      setLoadingSessionId(sid);
+      try {
+        const full = await fetchVoiceSession(sid);
+        const loadedMessages = Array.isArray(full?.messages) ? full.messages : [];
+        const nextId = full?.is_legacy ? "" : full?.session_id || sid;
+        activeSessionIdRef.current = nextId;
+        setActiveSessionId(nextId);
+        setMessages(loadedMessages);
+        return;
+      } catch {
+        onNotify?.("Could not load saved consultation from server.", {
+          title: "History",
+          type: "info",
+        });
+      } finally {
+        setLoadingSessionId("");
+      }
+    }
+    activeSessionIdRef.current = sid;
+    setActiveSessionId(sid);
+    setMessages(sess.messages || []);
   };
 
-  const deleteSavedSession = (id) => {
+  const deleteSavedSession = async (id) => {
+    const target = sessions.find((s) => s.id === id);
+    if (target?.isServer && user) {
+      deleteVoiceSession(target.session_id || id).catch(() => {});
+    }
     setSessions((prev) => {
       const next = prev.filter((s) => s.id !== id);
-      saveAssistantSessions(user?.id, next);
+      saveAssistantSessions(user?.id, next.filter((s) => !s.isServer));
       return next;
     });
     if (activeSessionId === id) {
       startNewChat();
     }
+  };
+
+  const handleClearAllChats = async () => {
+    if (user) {
+      await clearVoiceHistory().catch(() => {});
+    }
+    saveAssistantSessions(user?.id, []);
+    setSessions([]);
+    startNewChat();
   };
 
   return (
@@ -876,9 +1078,18 @@ export default function KBTechAssistantPage({
 
         {/* Clean Chats History List */}
         <div className="flex-1 overflow-y-auto px-3 pt-4 pb-20">
-          <p className="mb-2 px-3 text-[12px] font-semibold text-white/55">
-            Chats
-          </p>
+          <div className="mb-2 flex items-center justify-between px-3">
+            <p className="text-[12px] font-semibold text-white/55">Chats</p>
+            {filteredSessions.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAllChats}
+                className="text-[10px] font-semibold text-white/40 transition-colors hover:text-red-300"
+              >
+                Clear all
+              </button>
+            )}
+          </div>
           {filteredSessions.length === 0 ? (
             <p className="px-3 py-3 text-xs text-white/40">
               {chatSearch ? "No matching chats." : "No saved chats yet. Ask anything to start!"}
@@ -899,7 +1110,10 @@ export default function KBTechAssistantPage({
                       }`}
                     >
                       <span className="truncate">{sess.title}</span>
-                      {isActive && (
+                      {loadingSessionId === sess.id && (
+                        <Loader2 className="size-3 shrink-0 animate-spin text-mint" />
+                      )}
+                      {isActive && loadingSessionId !== sess.id && (
                         <span
                           className="size-2 shrink-0 rounded-full bg-mint"
                           aria-hidden="true"
@@ -1115,6 +1329,18 @@ export default function KBTechAssistantPage({
                         />
                       )}
 
+                      {msg.requiresSignIn && !user && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={onRequireSignIn}
+                            className="inline-flex h-9 items-center rounded-xl bg-ink px-4 text-xs font-bold text-mint hover:bg-emerald hover:text-cream"
+                          >
+                            Sign In for Unlimited AI
+                          </button>
+                        </div>
+                      )}
+
                       <div className="mt-2 flex flex-wrap items-center gap-1 text-ink/45">
                         <button
                           type="button"
@@ -1272,6 +1498,23 @@ export default function KBTechAssistantPage({
           }`}
         >
           <div className="mx-auto max-w-3xl space-y-2">
+            {!user && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald/20 bg-sage/55 px-3 py-1.5 text-[11px]">
+                <span className="font-semibold text-ink/80">
+                  {guestLimitReached
+                    ? "Free limit reached (5/5 used) — sign in for unlimited AI & voice."
+                    : `${remainingFreeQuestions} / ${GUEST_QUESTION_LIMIT} free questions left`}
+                </span>
+                <button
+                  type="button"
+                  onClick={onRequireSignIn}
+                  className="shrink-0 font-bold text-emerald hover:underline"
+                >
+                  Sign In
+                </button>
+              </div>
+            )}
+
             {attachedImage && (
               <div className="inline-flex items-center gap-2 rounded-2xl border border-emerald/25 bg-sage/60 p-1.5 pr-2.5">
                 <img
