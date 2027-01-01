@@ -4,10 +4,13 @@ import {
   ArrowUp,
   Award,
   BarChart3,
+  Camera,
   Check,
   Copy,
   Fish,
+  FolderOpen,
   Home,
+  Image as ImageIcon,
   ImagePlus,
   Loader2,
   MapPin,
@@ -226,8 +229,12 @@ export default function KBTechAssistantPage({
   });
   const [dislikePromptId, setDislikePromptId] = useState(null);
   const [dislikeNote, setDislikeNote] = useState("");
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
 
-  const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+  const driveInputRef = useRef(null);
+  const attachMenuRef = useRef(null);
   const threadRef = useRef(null);
   const textareaRef = useRef(null);
   const recognitionRef = useRef(null);
@@ -298,6 +305,25 @@ export default function KBTechAssistantPage({
   useEffect(() => {
     setSessions(readAssistantSessions(user?.id));
   }, [user?.id]);
+
+  // Close attach popover when tapping outside
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+    const onPointerDown = (e) => {
+      if (attachMenuRef.current && !attachMenuRef.current.contains(e.target)) {
+        setAttachMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setAttachMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [attachMenuOpen]);
 
   // Scroll ONLY the inner message thread (never scrollIntoView, which pushes the fixed header off-screen on mobile)
   useEffect(() => {
@@ -435,16 +461,30 @@ export default function KBTechAssistantPage({
     }
   };
 
-  const handleAttachPhoto = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  const triggerAttachPicker = (kind) => {
+    setAttachMenuOpen(false);
     if (!user) {
       onNotify?.("Sign in to analyze fish or pond photos with AI Fish Doctor.", {
         title: "Sign In Needed",
         type: "info",
       });
       onRequireSignIn?.();
+      return;
+    }
+    if (kind === "camera") cameraInputRef.current?.click();
+    else if (kind === "gallery") galleryInputRef.current?.click();
+    else driveInputRef.current?.click();
+  };
+
+  const handleAttachPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.type && !file.type.startsWith("image/")) {
+      onNotify?.("Please select an image file (JPG, PNG, WEBP, or HEIC).", {
+        title: "Image Required",
+        type: "info",
+      });
       return;
     }
     try {
@@ -1260,23 +1300,105 @@ export default function KBTechAssistantPage({
               }}
               className="flex items-end gap-1.5 rounded-[26px] border border-ink/15 bg-cream/65 p-1.5 shadow-sm focus-within:border-emerald focus-within:bg-white"
             >
+              {/* Hidden pickers: Camera, Phone Gallery (no capture), Files/Google Drive */}
               <input
-                ref={fileInputRef}
+                ref={cameraInputRef}
                 type="file"
                 accept="image/*"
                 capture="environment"
                 onChange={handleAttachPhoto}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                aria-label="Upload fish or pond photo"
-                title="Attach photo for Fish Doctor"
-                className="grid size-9 shrink-0 place-items-center rounded-full text-ink/65 transition-colors hover:bg-emerald/12 hover:text-emerald"
-              >
-                <ImagePlus className="size-4.5" />
-              </button>
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleAttachPhoto}
+                className="hidden"
+              />
+              <input
+                ref={driveInputRef}
+                type="file"
+                accept="image/*,.heic,.heif,.webp,.png,.jpg,.jpeg"
+                onChange={handleAttachPhoto}
+                className="hidden"
+              />
+
+              <div ref={attachMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAttachMenuOpen((v) => !v)}
+                  aria-label="Upload image from camera, phone, or drive"
+                  aria-expanded={attachMenuOpen}
+                  title="Upload photo (Camera / Gallery / Drive)"
+                  className={`grid size-9 place-items-center rounded-full transition-colors ${
+                    attachMenuOpen
+                      ? "bg-emerald/15 text-emerald"
+                      : "text-ink/65 hover:bg-emerald/12 hover:text-emerald"
+                  }`}
+                >
+                  <ImagePlus className="size-4.5" />
+                </button>
+
+                {attachMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Upload photo options"
+                    className="pop-in absolute bottom-full left-0 z-40 mb-2.5 w-56 overflow-hidden rounded-2xl border border-ink/12 bg-white p-1.5 shadow-[0_18px_48px_-14px_rgba(7,17,14,0.32)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => triggerAttachPicker("camera")}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-ink transition-colors hover:bg-sage/70"
+                    >
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sage text-emerald">
+                        <Camera className="size-4" aria-hidden="true" />
+                      </span>
+                      <span>
+                        <span className="block font-bold">Take Photo</span>
+                        <span className="block text-[10px] font-normal text-ink/55">
+                          Open phone camera
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => triggerAttachPicker("gallery")}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-ink transition-colors hover:bg-sage/70"
+                    >
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700">
+                        <ImageIcon className="size-4" aria-hidden="true" />
+                      </span>
+                      <span>
+                        <span className="block font-bold">Phone Gallery</span>
+                        <span className="block text-[10px] font-normal text-ink/55">
+                          Choose from Photos
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => triggerAttachPicker("drive")}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-ink transition-colors hover:bg-sage/70"
+                    >
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber/20 text-amber-900">
+                        <FolderOpen className="size-4" aria-hidden="true" />
+                      </span>
+                      <span>
+                        <span className="block font-bold">Files / Google Drive</span>
+                        <span className="block text-[10px] font-normal text-ink/55">
+                          Drive, iCloud or device files
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <textarea
                 ref={textareaRef}
