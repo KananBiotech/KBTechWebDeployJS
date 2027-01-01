@@ -39,6 +39,14 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import ListingDetailModal from "../components/community/ListingDetailModal.jsx";
 import OrdersPanel from "../components/community/OrdersPanel.jsx";
 import NotificationPermissionModal from "../components/shop/NotificationPermissionModal.jsx";
+import ExploreServicesSection from "../components/shop/farm/ExploreServicesSection.jsx";
+import FarmSeasonWorkspace from "../components/shop/farm/FarmSeasonWorkspace.jsx";
+import FishProductPage from "../components/shop/FishProductPage.jsx";
+import KBTechAssistantPage from "../components/shop/ai/KBTechAssistantPage.jsx";
+import {
+  readFarmSeasons,
+  saveFarmSeasons,
+} from "../components/shop/farm/seasonStorage.js";
 import ShopCartView from "../components/shop/ShopCartView.jsx";
 import ShopCheckoutView from "../components/shop/ShopCheckoutView.jsx";
 import ShopOrderConfirmView from "../components/shop/ShopOrderConfirmView.jsx";
@@ -181,8 +189,15 @@ export default function ShopApp() {
     if (typeof window === "undefined") return "home";
     const tab = new URLSearchParams(window.location.search).get("tab");
     if (tab === "orders" || tab === "wishlist" || tab === "account") return tab;
+    if (tab === "services" || tab === "farm") return "farm-services";
+    if (tab === "ai" || tab === "assistant") return "ask-ai";
     return "home";
   });
+  const [farmServiceTab, setFarmServiceTab] = useState("overview");
+  const [farmSeasons, setFarmSeasons] = useState(() => readFarmSeasons(user?.id));
+  const [productPageListing, setProductPageListing] = useState(null);
+  const [productBackView, setProductBackView] = useState("home");
+  const [aiInitialPrompt, setAiInitialPrompt] = useState("");
 
   // Search, location, filters
   const [searchOpen, setSearchOpen] = useState(false);
@@ -227,6 +242,87 @@ export default function ShopApp() {
   const productsRef = useRef(null);
   const categoriesRef = useRef(null);
   const accountMenuRef = useRef(null);
+  const isPoppingHistoryRef = useRef(false);
+  const lastPushedViewRef = useRef(null);
+  const listingsRef = useRef(listings);
+
+  useEffect(() => {
+    listingsRef.current = listings;
+  }, [listings]);
+
+  // Seed initial history entry & wire browser/Android hardware Back button across ALL app views
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!window.history.state?.kbtechView) {
+      window.history.replaceState(
+        {
+          kbtechView: activeView,
+          farmServiceTab,
+          productId: productPageListing?.id || null,
+          productBackView,
+        },
+        "",
+      );
+      lastPushedViewRef.current = activeView;
+    }
+
+    const onPopState = (e) => {
+      const state = e.state;
+      isPoppingHistoryRef.current = true;
+      const nextView = state?.kbtechView || "home";
+      const nextFarmTab = state?.farmServiceTab || farmServiceTab;
+      const nextProdId = state?.productId || null;
+      lastPushedViewRef.current =
+        nextView === "product"
+          ? `product:${nextProdId}`
+          : nextView === "farm-services"
+            ? `farm-services:${nextFarmTab}`
+            : nextView;
+      if (state?.farmServiceTab) setFarmServiceTab(state.farmServiceTab);
+      if (state?.productBackView) setProductBackView(state.productBackView);
+      if (nextView === "product" && state?.productId) {
+        const match = listingsRef.current.find(
+          (item) => String(item.id) === String(state.productId),
+        );
+        if (match) setProductPageListing(match);
+      }
+      setCartOpen(false);
+      setActiveView(nextView);
+      if (nextView !== "ask-ai") {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Push history entry on every in-app view / product / farm tab switch so normal Back returns to previous page
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (isPoppingHistoryRef.current) {
+      isPoppingHistoryRef.current = false;
+      return;
+    }
+    const entryKey =
+      activeView === "product"
+        ? `product:${productPageListing?.id || ""}`
+        : activeView === "farm-services"
+          ? `farm-services:${farmServiceTab}`
+          : activeView;
+    if (lastPushedViewRef.current === entryKey) return;
+    lastPushedViewRef.current = entryKey;
+    window.history.pushState(
+      {
+        kbtechView: activeView,
+        farmServiceTab,
+        productId: productPageListing?.id || null,
+        productBackView,
+      },
+      "",
+    );
+  }, [activeView, farmServiceTab, productPageListing?.id, productBackView]);
 
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -253,6 +349,41 @@ export default function ShopApp() {
       // ignore storage errors
     }
   }, [cart]);
+
+  useEffect(() => {
+    setFarmSeasons(readFarmSeasons(user?.id));
+  }, [user?.id]);
+
+  const handleChangeFarmSeasons = useCallback(
+    (nextSeasons) => {
+      setFarmSeasons(nextSeasons);
+      saveFarmSeasons(user?.id, nextSeasons);
+    },
+    [user?.id],
+  );
+
+  const openFarmService = useCallback((tabId = "overview") => {
+    setFarmServiceTab(tabId);
+    setActiveView("farm-services");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const openAssistantPage = useCallback((prompt = "") => {
+    setAiInitialPrompt(prompt || "");
+    setActiveView("ask-ai");
+  }, []);
+
+  const openProductPage = useCallback(
+    (item, returnTo = null, qty = null) => {
+      if (!item) return;
+      setProductBackView(returnTo || (activeView === "ask-ai" ? "ask-ai" : activeView === "wishlist" ? "wishlist" : "home"));
+      setSelectedQty(qty);
+      setProductPageListing(item);
+      setActiveView("product");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [activeView],
+  );
 
   useEffect(() => {
     try {
@@ -417,20 +548,14 @@ export default function ShopApp() {
     if (!productId || !productsLoaded) return;
 
     const match = listings.find((item) => String(item.id) === String(productId));
-    setActiveView("home");
     if (match) {
-      if (user && !match.privacy_locked) {
-        setSelectedQty(Number(match.min_order || 1));
-        setSelectedListing(match);
-      } else {
-        window.setTimeout(() => {
-          productsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 120);
-        showToast(
-          `Sign in to view full farm details and buy ${match.fish_name || "this item"}.`,
-          { title: `New ${match.fish_name || "Fish"} Available`, type: "info" },
-        );
-      }
+      setProductBackView("home");
+      setSelectedQty(Number(match.min_order || 1));
+      setProductPageListing(match);
+      setActiveView("product");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      setActiveView("home");
     }
 
     params.delete("product");
@@ -510,23 +635,31 @@ export default function ShopApp() {
     });
   };
 
-  const addToCart = (item) => {
+  const addToCart = (item, customQty = null) => {
     if (!user || item.privacy_locked) {
       redirectToSignIn();
       return;
     }
     const minQty = Number(item.min_order || 1);
     const maxQty = Number(item.quantity || minQty);
+    const addAmount =
+      customQty != null && Number.isFinite(Number(customQty)) && Number(customQty) >= minQty
+        ? Math.min(maxQty, Number(customQty))
+        : minQty;
     setCart((prev) => {
       const existing = prev.find((c) => c.id === item.id);
       if (existing) {
         return prev.map((c) =>
           c.id === item.id
-            ? { ...c, qty: Math.min(maxQty, c.qty + 1), listing: item }
+            ? {
+                ...c,
+                qty: Math.min(maxQty, customQty != null ? addAmount : c.qty + 1),
+                listing: item,
+              }
             : c,
         );
       }
-      return [...prev, { id: item.id, qty: minQty, listing: item }];
+      return [...prev, { id: item.id, qty: addAmount, listing: item }];
     });
     showToast(`Added ${item.fish_name} to your cart.`, { title: "Added to cart" });
   };
@@ -1221,8 +1354,8 @@ export default function ShopApp() {
                 {/* Dedicated KBTech AI Assistant Button */}
                 <button
                   type="button"
-                  onClick={() => openChat()}
-                  aria-label="Ask KBTech AI Assistant for help"
+                  onClick={() => openAssistantPage()}
+                  aria-label="Open Your KBTech Assistant"
                   className="group flex shrink-0 flex-col items-center gap-2"
                 >
                   <span className="relative">
@@ -1295,6 +1428,12 @@ export default function ShopApp() {
             </div>
           </section>
 
+          {/* ── Explore Our Services (Farm Management Season Tracker) ── */}
+          <ExploreServicesSection
+            seasons={farmSeasons}
+            onOpenService={openFarmService}
+          />
+
           {/* ── Edge-to-Edge 2x2 Trust Badges strip (soft green tint) ── */}
           <section className="w-full border-b border-emerald/10 bg-[#eef8f2]">
             <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-4 gap-y-5 px-4 py-6 sm:px-6 lg:grid-cols-4 lg:gap-6">
@@ -1323,7 +1462,72 @@ export default function ShopApp() {
 
       {/* ── MAIN CONTENT ──────────────────────────────────────── */}
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 pt-6 pb-12 sm:px-6 sm:pt-8">
-        {activeView === "cart" ? (
+        {activeView === "product" && productPageListing ? (
+          <FishProductPage
+            listing={productPageListing}
+            allListings={listings}
+            user={user}
+            isSaved={wishlistIds.includes(productPageListing.id)}
+            initialQuantity={selectedQty}
+            backLabel={
+              productBackView === "ask-ai"
+                ? "Back to Assistant"
+                : productBackView === "wishlist"
+                  ? "Saved Items"
+                  : "All Fish"
+            }
+            onBack={() => {
+              if (window.history.length > 1 && window.history.state?.kbtechView === "product") {
+                window.history.back();
+              } else {
+                setActiveView(productBackView || "home");
+                if (productBackView !== "ask-ai") {
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              }
+            }}
+            onToggleWishlist={toggleWishlist}
+            onAddToCart={addToCart}
+            onSelectProduct={(nextItem) => openProductPage(nextItem, "home")}
+            onRequireSignIn={redirectToSignIn}
+            onAskAiAboutProduct={(prompt) => openAssistantPage(prompt)}
+            onOrderSuccess={(order) => {
+              const code = order?.order_code ? ` · ${order.order_code}` : "";
+              showToast(
+                `Order confirmed for ${productPageListing.fish_name}! Track it in My Orders.`,
+                {
+                  title: `Order Placed${code}`,
+                  notify: true,
+                  url: "/app?mode=app&tab=orders",
+                  tag: `kbtech-order-placed-${order?.id || Date.now()}`,
+                  notifType: "order-placed",
+                  requireInteraction: true,
+                },
+              );
+              removeFromCart(productPageListing.id);
+              loadBuyerOrders();
+              loadProducts();
+            }}
+            onOpenCart={() => setCartOpen(true)}
+            cartCount={cartCount}
+            onNotify={showToast}
+          />
+        ) : activeView === "farm-services" ? (
+          <FarmSeasonWorkspace
+            seasons={farmSeasons}
+            onChangeSeasons={handleChangeFarmSeasons}
+            initialTab={farmServiceTab}
+            onBack={() => {
+              if (window.history.length > 1 && window.history.state?.kbtechView === "farm-services") {
+                window.history.back();
+              } else {
+                setActiveView("home");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
+            onNotify={showToast}
+          />
+        ) : activeView === "cart" ? (
           <ShopCartView
             cart={cart}
             subtotal={cartSubtotal}
@@ -1704,7 +1908,7 @@ export default function ShopApp() {
                         <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-ink-2 to-emerald/70">
                           <button
                             type="button"
-                            onClick={() => openBuyNow(item)}
+                            onClick={() => openProductPage(item)}
                             className="block size-full text-left"
                           >
                             {item.image_url ? (
@@ -1743,29 +1947,35 @@ export default function ShopApp() {
                         </div>
 
                         <div className="flex flex-1 flex-col p-3 sm:p-3.5">
-                          <p className="text-[10px] font-bold tracking-wider text-emerald uppercase">
-                            {item.category}
-                          </p>
-                          <h3 className="mt-0.5 truncate text-sm font-bold text-ink sm:text-[15px]">
-                            {item.fish_name}
-                          </h3>
-                          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink/55">
-                            {isLocked ? (
-                              <>
-                                <Lock className="size-2.5 text-emerald" />
-                                <span className="blur-[3px] select-none">Verified Farm</span>
-                              </>
-                            ) : (
-                              <span className="truncate">{item.farm?.name}</span>
-                            )}
-                          </p>
+                          <button
+                            type="button"
+                            onClick={() => openProductPage(item)}
+                            className="text-left"
+                          >
+                            <p className="text-[10px] font-bold tracking-wider text-emerald uppercase">
+                              {item.category}
+                            </p>
+                            <h3 className="mt-0.5 truncate text-sm font-bold text-ink group-hover:text-emerald sm:text-[15px]">
+                              {item.fish_name}
+                            </h3>
+                            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink/55">
+                              {isLocked ? (
+                                <>
+                                  <Lock className="size-2.5 text-emerald" />
+                                  <span className="blur-[3px] select-none">Verified Farm</span>
+                                </>
+                              ) : (
+                                <span className="truncate">{item.farm?.name}</span>
+                              )}
+                            </p>
 
-                          <div className="mt-2 flex items-baseline gap-1">
-                            <span className="text-base font-bold text-ink sm:text-lg">
-                              {formatINR(item.price)}
-                            </span>
-                            <span className="text-[11px] text-ink/50">/ {item.unit}</span>
-                          </div>
+                            <div className="mt-2 flex items-baseline gap-1">
+                              <span className="text-base font-bold text-ink sm:text-lg">
+                                {formatINR(item.price)}
+                              </span>
+                              <span className="text-[11px] text-ink/50">/ {item.unit}</span>
+                            </div>
+                          </button>
 
                           <div className="mt-auto grid grid-cols-2 gap-1.5 pt-3">
                             <button
@@ -1982,7 +2192,7 @@ export default function ShopApp() {
                   <li>
                     <button
                       type="button"
-                      onClick={() => openChat()}
+                      onClick={() => openAssistantPage()}
                       className="inline-flex items-center gap-1.5 text-cream/75 hover:text-mint"
                     >
                       <MessageCircle className="size-3.5 text-mint" aria-hidden="true" />
@@ -2092,7 +2302,7 @@ export default function ShopApp() {
                       type="button"
                       onClick={() => {
                         setCartOpen(false);
-                        openBuyNow(entry.listing, entry.qty);
+                        openProductPage(entry.listing, "home", entry.qty);
                       }}
                       className="mt-2.5 h-8.5 w-full rounded-xl bg-ink text-[11px] font-bold text-mint hover:bg-emerald hover:text-cream"
                     >
@@ -2175,6 +2385,25 @@ export default function ShopApp() {
           );
         })}
       </nav>
+
+      {/* Full-Screen ChatGPT-Style Your KBTech Assistant Page */}
+      {activeView === "ask-ai" && (
+        <KBTechAssistantPage
+          user={user}
+          buyerLoc={buyerLoc}
+          listings={listings}
+          initialPrompt={aiInitialPrompt}
+          onClearInitialPrompt={() => setAiInitialPrompt("")}
+          onBack={() => {
+            setActiveView("home");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          onOpenProduct={(item) => openProductPage(item, "ask-ai")}
+          onOpenFarmServices={(tabId) => openFarmService(tabId)}
+          onRequireSignIn={redirectToSignIn}
+          onNotify={showToast}
+        />
+      )}
 
       {/* Notification Permission Popup Card (shows on app open when disabled/not granted) */}
       <NotificationPermissionModal

@@ -1,0 +1,462 @@
+import { fetchCommunityListings, formatINR } from "../../../services/community.js";
+
+const ASSISTANT_HISTORY_KEY = "kbtech-assistant-chats";
+
+const PRODUCT_KEYWORDS = [
+  "rohu",
+  "rui",
+  "catla",
+  "katla",
+  "mrigal",
+  "mirgel",
+  "tilapia",
+  "pangasius",
+  "pangas",
+  "prawn",
+  "prawns",
+  "shrimp",
+  "chingri",
+  "dry fish",
+  "shutki",
+  "fingerling",
+  "fingerlings",
+  "fish seed",
+  "seed",
+  "feed",
+  "pellet",
+  "equipment",
+  "aerator",
+  "catfish",
+  "magur",
+  "singhi",
+  "koi",
+  "bata",
+  "pabda",
+  "tengra",
+  "vetki",
+  "bhetki",
+  "hilsa",
+  "ilish",
+  "rupchanda",
+  "carp",
+  "silver carp",
+  "grass carp",
+  "common carp",
+  "রুই",
+  "কাতলা",
+  "মৃগেল",
+  "চিংড়ি",
+  "তিলাপিয়া",
+  "পাঙ্গাশ",
+  "পোনা",
+  "খাবার",
+  "শুঁটকি",
+  "রোহু",
+  "कतला",
+  "मछली",
+  "झींगा",
+  "चारा",
+];
+
+const BUY_INTENT_WORDS = [
+  "need",
+  "want",
+  "buy",
+  "order",
+  "purchase",
+  "near",
+  "nearby",
+  "near me",
+  "close",
+  "price",
+  "rate",
+  "cost",
+  "cheap",
+  "cheapest",
+  "lowest",
+  "available",
+  "stock",
+  "seller",
+  "shop",
+  "market",
+  "where to get",
+  "where can i",
+  "find",
+  "show me",
+  "looking for",
+  "deliver",
+  "delivery",
+  "কিনতে",
+  "দরকার",
+  "লাগবে",
+  "কাছে",
+  "দাম",
+  "পাওয়া যায়",
+  "অর্ডার",
+  "খोज",
+  "खरीदना",
+  "चाहिए",
+  "पास",
+  "दाम",
+  "कीमत",
+  "ऑर्डर",
+];
+
+const COMPANY_WORDS = [
+  "kbtech",
+  "kanan",
+  "biotech",
+  "company",
+  "director",
+  "directors",
+  "founder",
+  "founded",
+  "arindam",
+  "suchandra",
+  "arpan",
+  "kaushik",
+  "lokenath",
+  "sayan",
+  "team",
+  "email",
+  "contact",
+  "phone",
+  "office",
+  "about",
+  "faq",
+  "faqs",
+  "website",
+  "login",
+  "sign in",
+  "register",
+  "sign up",
+  "otp",
+  "password",
+  "workspace",
+  "partnership",
+  "collaboration",
+  "services",
+  "farm management",
+  "season tracker",
+  "mission",
+  "history",
+  "established",
+];
+
+const FISH_HEALTH_WORDS = [
+  "disease",
+  "sick",
+  "symptom",
+  "treatment",
+  "medicine",
+  "dose",
+  "dosage",
+  "mortality",
+  "die",
+  "dying",
+  "dead",
+  "floating",
+  "gill",
+  "gills",
+  "fin rot",
+  "ulcer",
+  "eus",
+  "ich",
+  "white spot",
+  "fungus",
+  "fungal",
+  "parasite",
+  "ammonia",
+  "ph",
+  "oxygen",
+  "hardness",
+  "lime",
+  "liming",
+  "probiotic",
+  "zeolite",
+  "kmno4",
+  "sanitizer",
+  "water quality",
+  "pond health",
+  "green water",
+  "algae",
+  "smell",
+  "fcr",
+  "রোগ",
+  "ওষুধ",
+  "অ্যামোনিয়া",
+  "অক্সিজেন",
+  "মারা",
+  "बीमारी",
+  "दवा",
+  "अमोनिया",
+  "ऑक्सीजन",
+];
+
+const STOP_WORDS = new Set([
+  "i", "me", "my", "need", "to", "a", "an", "the", "some", "please", "want",
+  "buy", "get", "find", "show", "looking", "for", "near", "nearby", "by",
+  "around", "in", "at", "from", "with", "of", "fish", "price", "rate", "cost",
+  "lowest", "cheap", "cheapest", "best", "fresh", "available", "stock", "can",
+  "you", "give", "link", "product", "page", "order", "purchase", "where", "is",
+  "are", "any", "have", "do", "does", "today", "now", "here", "local", "farm",
+]);
+
+function normalizeText(text) {
+  return String(text || "").toLowerCase().replace(/[^\p{L}\p{N}\s+]/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+export function extractProductQuery(rawText) {
+  const lower = normalizeText(rawText);
+  // Check exact known species/categories first
+  const aliasMap = [
+    ["রুই", "Rohu"],
+    ["রোহু", "Rohu"],
+    ["rui", "Rohu"],
+    ["rohu", "Rohu"],
+    ["কাতলা", "Catla"],
+    ["कतला", "Catla"],
+    ["katla", "Catla"],
+    ["catla", "Catla"],
+    ["মৃগেল", "Mrigal"],
+    ["mrigal", "Mrigal"],
+    ["তিলাপিয়া", "Tilapia"],
+    ["tilapia", "Tilapia"],
+    ["পাঙ্গাশ", "Pangasius"],
+    ["pangasius", "Pangasius"],
+    ["pangas", "Pangasius"],
+    ["চিংড়ি", "Prawn"],
+    ["झींगा", "Prawn"],
+    ["chingri", "Prawn"],
+    ["prawn", "Prawn"],
+    ["prawns", "Prawn"],
+    ["shrimp", "Shrimp"],
+    ["শুঁটকি", "Dry Fish"],
+    ["dry fish", "Dry Fish"],
+    ["shutki", "Dry Fish"],
+    ["পোনা", "Fingerlings"],
+    ["fingerling", "Fingerlings"],
+    ["fingerlings", "Fingerlings"],
+    ["fish seed", "Seed"],
+    ["খাবার", "Feed"],
+    ["चारा", "Feed"],
+    ["feed", "Feed"],
+    ["pellet", "Feed"],
+    ["magur", "Magur"],
+    ["singhi", "Singhi"],
+    ["catfish", "Catfish"],
+    ["bhetki", "Bhetki"],
+    ["vetki", "Bhetki"],
+    ["hilsa", "Hilsa"],
+    ["ilish", "Hilsa"],
+    ["pabda", "Pabda"],
+    ["tengra", "Tengra"],
+    ["bata", "Bata"],
+    ["koi", "Koi"],
+    ["equipment", "Equipment"],
+    ["aerator", "Aerator"],
+  ];
+  for (const [needle, canonical] of aliasMap) {
+    if (lower.includes(needle)) return canonical;
+  }
+
+  const tokens = lower.split(" ").filter((t) => t.length >= 3 && !STOP_WORDS.has(t));
+  return tokens[0] || "";
+}
+
+export function classifyAssistantIntent(text) {
+  const lower = normalizeText(text);
+  const hasProduct = PRODUCT_KEYWORDS.some((kw) => lower.includes(kw));
+  const hasBuy = BUY_INTENT_WORDS.some((kw) => lower.includes(kw));
+  const hasHealth = FISH_HEALTH_WORDS.some((kw) => lower.includes(kw));
+  const hasCompany = COMPANY_WORDS.some((kw) => lower.includes(kw));
+
+  // Explicit health questions go to Fish Doctor (unless user explicitly says buy/near me)
+  if (hasHealth && !hasBuy) {
+    return "doctor";
+  }
+  // Explicit product/nearby buy requests hit the Live Product Finder
+  if ((hasProduct && hasBuy) || (hasBuy && (lower.includes("fish") || lower.includes("মাছ") || lower.includes("मछली") || lower.includes("near")))) {
+    return "product";
+  }
+  // Bare fish species query like "rohu fish" or "prawn"
+  if (hasProduct && !hasHealth && !hasCompany && lower.split(" ").length <= 5) {
+    return "product";
+  }
+  if (hasCompany) {
+    return "company";
+  }
+  return "general";
+}
+
+export async function searchNearbyProducts({
+  query,
+  buyerLoc,
+  fallbackListings = [],
+  language = "en",
+}) {
+  const searchTerm = extractProductQuery(query);
+  const lower = normalizeText(query);
+  const wantsCheapest =
+    lower.includes("cheap") ||
+    lower.includes("lowest") ||
+    lower.includes("low price") ||
+    lower.includes("কম দাম") ||
+    lower.includes("সস্তা") ||
+    lower.includes("सस्ता");
+  const sort = wantsCheapest ? "price_low" : "recommended";
+
+  let found = [];
+  let fromServer = false;
+  try {
+    const data = await fetchCommunityListings({
+      sort,
+      ...(searchTerm ? { q: searchTerm } : {}),
+      ...(buyerLoc?.lat != null ? { lat: buyerLoc.lat, lon: buyerLoc.lon } : {}),
+      ...(buyerLoc?.area ? { area: buyerLoc.area } : {}),
+      ...(buyerLoc?.city ? { city: buyerLoc.city } : {}),
+      ...(buyerLoc?.district ? { district: buyerLoc.district } : {}),
+      ...(buyerLoc?.state ? { state: buyerLoc.state } : {}),
+    });
+    if (Array.isArray(data?.listings)) {
+      found = data.listings;
+      fromServer = true;
+    }
+  } catch {
+    fromServer = false;
+  }
+
+  // Fallback to already loaded listings if offline or server unreachable
+  if (!found.length && fallbackListings.length) {
+    const term = searchTerm.toLowerCase();
+    found = term
+      ? fallbackListings.filter((item) => {
+          const hay = `${item.fish_name || ""} ${item.category || ""} ${item.description || ""}`.toLowerCase();
+          return hay.includes(term);
+        })
+      : [...fallbackListings];
+    if (wantsCheapest) {
+      found.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    }
+  }
+
+  const top = found.slice(0, 5);
+  const locText = buyerLoc?.label ? ` near **${buyerLoc.label}**` : " on KBTech Market";
+  const label = searchTerm || "fresh fish";
+
+  let reply = "";
+  if (top.length > 0) {
+    if (language === "bn") {
+      reply = `${buyerLoc?.label ? `**${buyerLoc.label}**-এর কাছাকাছি ` : ""}**${label}**-এর জন্য **${top.length}টি** পণ্য পাওয়া গেছে। যেকোনো পণ্যের **View Product & Buy** বাটনে ক্লিক করে বিস্তারিত দেখুন, অর্ডার করুন বা সরাসরি ফার্মের সাথে যোগাযোগ করুন:`;
+    } else if (language === "hi") {
+      reply = `${buyerLoc?.label ? `**${buyerLoc.label}** के पास ` : ""}**${label}** के लिए **${top.length}** विकल्प मिले। किसी भी **View Product & Buy** बटन पर टैप करके उत्पाद पेज खोलें, ऑर्डर करें या सीधे फ़ार्म से संपर्क करें:`;
+    } else {
+      const first = top[0];
+      reply = `I found **${top.length}** ${label} listing${top.length === 1 ? "" : "s"}${locText}${
+        wantsCheapest ? " sorted by lowest price" : ""
+      }. Starting from **${formatINR(first.price)}/${first.unit || "kg"}**${
+        first.proximity_label ? ` (${first.proximity_label})` : ""
+      }.\n\nTap **View Product & Buy** on any option below to open the full product page, order, or contact the farm:`;
+    }
+  } else if (language === "bn") {
+    reply = `এই মুহূর্তে **${label}**-এর কোনো তালিকা পাওয়া যায়নি। অনুগ্রহ করে আপনার ডেলিভারি লোকেশন পরিবর্তন করুন অথবা অন্য মাছের নাম (যেমন রুই, কাতলা, চিংড়ি) লিখে খুঁজুন।`;
+  } else if (language === "hi") {
+    reply = `अभी **${label}** की कोई लिस्टिंग नहीं मिली। कृपया अपना लोकेशन बदलें या दूसरा नाम (जैसे रोहू, कतला, झींगा) खोजें।`;
+  } else {
+    reply = fromServer
+      ? `I couldn't find active **${label}** listings${locText} right now. Try updating your delivery area from the top bar or ask for another species like Rohu, Catla, Tilapia, Prawn, or Feed.`
+      : `I couldn't reach the live marketplace right now to check **${label}** listings. Please check your internet connection and try again.`;
+  }
+
+  return { reply, products: top, searchTerm };
+}
+
+let cachedKnowledge = null;
+
+async function loadCompanyKnowledge() {
+  if (cachedKnowledge) return cachedKnowledge;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const res = await fetch("/company-knowledge.json", { signal: ctrl.signal });
+    if (!res.ok) return null;
+    cachedKnowledge = await res.json();
+    return cachedKnowledge;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function answerFromCompanyKnowledge(question, language = "en") {
+  const knowledge = await loadCompanyKnowledge();
+  const qNorm = normalizeText(question);
+  const tokens = qNorm.split(" ").filter((t) => t.length >= 2);
+
+  if (knowledge?.pages?.length) {
+    // Handle quick direct facts cleanly
+    if (/director|founder|owner|who started|who founded|established|when/.test(qNorm)) {
+      return `**${knowledge.company_full_name}** (KBTech) was founded in **${knowledge.founded_year}** by **Arindam Mondal** and is led by directors **${knowledge.directors.join(" and ")}**. Contact email: **${knowledge.email}**.`;
+    }
+    if (/email|contact|reach|phone|support/.test(qNorm)) {
+      return `You can reach **KBTech (${knowledge.company_full_name})** at **${knowledge.email}** or call **+91 95478 99170**. You can also use the **Contact us** page (/contact) for fish-health guidance, partnerships (call back within 24 hours), or feedback.`;
+    }
+    if (/team|arpan|kaushik|lokenath|sayan|developer|website/.test(qNorm)) {
+      return `KBTech's website, server management, and AI/ML tools are built by **Arpan Patra, Kaushik Das, Lokenath Banarjee, and Sayan** under the leadership of directors **Arindam Mondal** and **Suchandra Mondal**.`;
+    }
+    if (/farm management|season|water parameter|sampling|profit|loss|hardness|liming/.test(qNorm)) {
+      return `KBTech's **Farm Management Season Hub** is available inside the app under **Explore Our Services**.\n• **Water Application**: Liming (CaO, CaCO₃, CaMg(CO₃)₂), Salt + KMnO₄, Probiotic, Minerals, Sanitizer, Zeolite + Gas, Fertilization\n• **Water Parameter**: pH, Ammonia, Hardness (+ DO, Temp)\n• **Sampling Details**: ABW (gm), Weight gain (g), Estimated SR, Est. Biomass (kg), Remarks\n• **Financial Account**: Inputs vs Sales with graphs, ROI, profit & loss analysis, and CSV export.`;
+    }
+
+    let bestPage = null;
+    let bestScore = 0;
+    for (const page of knowledge.pages) {
+      const hay = `${page.title} ${page.content}`.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (hay.includes(tok)) score += 1;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestPage = page;
+      }
+    }
+    if (bestPage && bestScore > 0) {
+      const snippet = bestPage.content.split(/(?<=[.!?])\s+/).slice(0, 4).join(" ");
+      return snippet;
+    }
+  }
+
+  if (language === "bn") {
+    return "আমি **আপনার KBTech Assistant**। আপনি আমাকে কাছাকাছি মাছ (যেমন: *আমার কাছে রুই মাছ দরকার*), মাছের রোগ/পুকুরের যত্ন, অথবা KBTech কোম্পানি ও ওয়েবসাইট সম্পর্কে যেকোনো প্রশ্ন করতে পারেন।";
+  }
+  if (language === "hi") {
+    return "मैं **आपका KBTech Assistant** हूँ। आप मुझसे आस-पास की मछली (जैसे: *मुझे पास में रोहू मछली चाहिए*), मछली स्वास्थ्य/तालाब देखभाल, या KBTech कंपनी व वेबसाइट के बारे में कुछ भी पूछ सकते हैं।";
+  }
+  return "I'm **Your KBTech Assistant** (Kanan Biotech Private Limited). You can ask me:\n• **Find nearby fish**: *\"I need rohu fish nearby\"* or *\"lowest price prawn\"*\n• **Fish Doctor advice**: water quality, pH, ammonia, hardness, diseases, or upload a fish photo\n• **KBTech info**: company directors, services, Farm Management, or contact details (**info@kananbiotech.com**).";
+}
+
+export function readAssistantSessions(userId) {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${ASSISTANT_HISTORY_KEY}-${userId || "guest"}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAssistantSessions(userId, sessions) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${ASSISTANT_HISTORY_KEY}-${userId || "guest"}`,
+      JSON.stringify(sessions.slice(0, 25)),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
