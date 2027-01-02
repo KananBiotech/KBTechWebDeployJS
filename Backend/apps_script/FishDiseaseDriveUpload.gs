@@ -147,29 +147,42 @@ function saveSellFishImage(data, props) {
   var mimeType = sanitizeMimeType(data.mime_type);
   var ext = extensionForMime(mimeType);
   var rootFolderName = sanitizeFolderName(data.root_folder_name || 'Sell Fish');
+  var flatFolder = Boolean(data.flat_folder === true);
   var fishFolderName = sanitizeFolderName(data.folder_name || data.fish_name || 'Unidentified Fish');
   var sellerName = sanitizeFilePart(data.seller_name || 'Farmer');
+  var reasonText = String(data.reason || '').trim().slice(0, 260);
   var timestamp = new Date();
 
   var parentFolder = DriveApp.getFolderById(parentFolderId);
-  var sellFishRoot = findOrCreateSubfolder(parentFolder, rootFolderName);
-  var fishFolder = findOrCreateSubfolder(sellFishRoot, fishFolderName);
+  var targetFolder;
+  var folderPath;
+  if (flatFolder) {
+    // Non-fish / rejected captures stored directly inside <Parent>/NotFish/
+    targetFolder = findOrCreateSubfolder(parentFolder, rootFolderName);
+    folderPath = targetFolder.getName();
+  } else {
+    // Verified real fish stored inside <Parent>/Sell Fish/<Fish Name>/
+    var sellFishRoot = findOrCreateSubfolder(parentFolder, rootFolderName);
+    targetFolder = findOrCreateSubfolder(sellFishRoot, fishFolderName);
+    folderPath = rootFolderName + '/' + targetFolder.getName();
+  }
 
   var stamp = Utilities.formatDate(timestamp, 'UTC', 'yyyyMMdd_HHmmss');
   var fileName =
     sanitizeFilePart(data.file_name || '') ||
-    stamp + '_' + sanitizeFilePart(fishFolderName) + '_' + sellerName + '.' + ext;
+    stamp + '_' + sanitizeFilePart(flatFolder ? rootFolderName : fishFolderName) + '_' + sellerName + '.' + ext;
 
   var bytes = Utilities.base64Decode(base64Data);
   var blob = Utilities.newBlob(bytes, mimeType, fileName);
-  var file = fishFolder.createFile(blob);
+  var file = targetFolder.createFile(blob);
 
   file.setDescription(
-    'Fish: ' + fishFolderName +
-    '\nFolder Path: ' + rootFolderName + '/' + fishFolderName +
+    (flatFolder ? 'Status: Rejected (Not a Real Fish Photo)' : 'Fish: ' + fishFolderName) +
+    '\nFolder Path: ' + folderPath +
+    (reasonText ? '\nGemini Reason: ' + reasonText : '') +
     '\nSeller: ' + String(data.seller_name || 'Farmer').slice(0, 80) +
     '\nUploaded (UTC): ' + timestamp.toISOString() +
-    '\nSource: KBTech Farmer Community — Sell Your Fish (Gemini Verified)'
+    '\nSource: KBTech Farmer Community — Sell Your Fish (Gemini Check)'
   );
 
   return {
@@ -177,10 +190,10 @@ function saveSellFishImage(data, props) {
     file_id: file.getId(),
     file_name: file.getName(),
     file_url: 'https://drive.google.com/file/d/' + file.getId() + '/view',
-    folder_id: fishFolder.getId(),
-    folder_name: fishFolder.getName(),
-    folder_path: rootFolderName + '/' + fishFolder.getName(),
-    folder_url: 'https://drive.google.com/drive/folders/' + fishFolder.getId(),
+    folder_id: targetFolder.getId(),
+    folder_name: targetFolder.getName(),
+    folder_path: folderPath,
+    folder_url: 'https://drive.google.com/drive/folders/' + targetFolder.getId(),
     parent_folder_id: parentFolderId
   };
 }

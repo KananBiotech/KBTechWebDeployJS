@@ -1403,8 +1403,8 @@ router.patch("/orders/:orderId", async (req, res) => {
 
 // ── POST /api/community/analyze-fish-photo ───────────────────
 // Validates a live camera capture via Gemini (4-key failover).
-// Rejects non-fish images (not uploaded to Drive).
-// Stores verified real fish photos in Drive under: Sell Fish / <Fish Name> /
+// - Real fish:     stored in Drive under Sell Fish / <Fish Name> /  (valid: true)
+// - Not real fish: stored in Drive under NotFish /                  (valid: false, form rejects)
 router.post("/analyze-fish-photo", async (req, res) => {
   try {
     const user = await authenticatedUser(req);
@@ -1418,35 +1418,35 @@ router.post("/analyze-fish-photo", async (req, res) => {
     }
 
     const analysis = await analyzeSellFishImage({ imageDataUrl: image });
+    const isValidFish = Boolean(analysis.is_real_fish);
 
-    if (!analysis.is_real_fish) {
-      return res.json({
-        valid: false,
-        ...analysis,
-        drive_upload: {
-          attempted: false,
-          uploaded: false,
-          status: "rejected_not_real_fish",
-          message: "Photo rejected — not saved to Google Drive.",
-        },
-      });
-    }
-
-    const driveUpload = await uploadSellFishPhotoToDrive({
-      imageDataUrl: image,
-      fishName: analysis.fish_name || "Unidentified Fish",
-      sellerName: user.name || user.email || "Farmer",
-    });
+    const driveUpload = isValidFish
+      ? await uploadSellFishPhotoToDrive({
+          imageDataUrl: image,
+          fishName: analysis.fish_name || "Unidentified Fish",
+          sellerName: user.name || user.email || "Farmer",
+          rootFolderName: "Sell Fish",
+          flatFolder: false,
+          reason: analysis.reason || "",
+        })
+      : await uploadSellFishPhotoToDrive({
+          imageDataUrl: image,
+          fishName: "NotFish",
+          sellerName: user.name || user.email || "Farmer",
+          rootFolderName: "NotFish",
+          flatFolder: true,
+          reason: analysis.reason || "Rejected: not a real fish photo",
+        });
 
     try {
       const db = await getDatabase();
       await db.collection("sell_fish_uploads").insertOne({
         user_id: String(user._id || user.id || ""),
         seller_name: String(user.name || "Farmer"),
-        is_real_fish: true,
+        is_real_fish: isValidFish,
         confidence: analysis.confidence,
-        fish_name: analysis.fish_name || "",
-        category: analysis.category || "Fresh Fish",
+        fish_name: isValidFish ? analysis.fish_name || "" : "",
+        category: isValidFish ? analysis.category || "Fresh Fish" : "",
         reason: analysis.reason || "",
         model_used: analysis.model_used || "",
         key_used: analysis.key_used || "",
@@ -1462,7 +1462,7 @@ router.post("/analyze-fish-photo", async (req, res) => {
     }
 
     return res.json({
-      valid: true,
+      valid: isValidFish,
       ...analysis,
       drive_upload: driveUpload,
     });

@@ -285,13 +285,17 @@ export async function analyzeSellFishImage({
 }
 
 /**
- * Stores a verified real fish photo in Google Drive under:
- *   <Parent Folder> / Sell Fish / <Fish Name> / <file>
+ * Stores a captured photo in Google Drive:
+ *  - Real fish:  <Parent Folder> / Sell Fish / <Fish Name> / <file>
+ *  - Not fish:   <Parent Folder> / NotFish / <file>
  */
 export async function uploadSellFishPhotoToDrive({
   imageDataUrl,
   fishName,
   sellerName = "Farmer",
+  rootFolderName = "Sell Fish",
+  flatFolder = false,
+  reason = "",
   timeoutMs = 25000,
 }) {
   const scriptUrl = String(
@@ -307,8 +311,11 @@ export async function uploadSellFishPhotoToDrive({
   ).trim();
   const parentFolderUrl = getDriveParentFolderUrl(parentFolderId);
 
-  const safeFishFolder = String(fishName || "").trim() || "Unidentified Fish";
-  const folderPath = `Sell Fish/${safeFishFolder}`;
+  const safeRoot = String(rootFolderName || "Sell Fish").trim() || "Sell Fish";
+  const safeFishFolder = flatFolder
+    ? safeRoot
+    : String(fishName || "").trim() || "Unidentified Fish";
+  const folderPath = flatFolder ? safeRoot : `${safeRoot}/${safeFishFolder}`;
 
   if (!scriptUrl || !secret) {
     return {
@@ -323,7 +330,7 @@ export async function uploadSellFishPhotoToDrive({
       folder_url: parentFolderUrl,
       file_id: null,
       file_url: null,
-      message: `Verified! Configure SELL_FISH_DRIVE_SCRIPT_URL & secret to auto-save inside "${folderPath}".`,
+      message: `Configure SELL_FISH_DRIVE_SCRIPT_URL & secret to auto-save inside "${folderPath}".`,
     };
   }
 
@@ -343,8 +350,9 @@ export async function uploadSellFishPhotoToDrive({
 
   const ext = parsedImage.mimeType === "image/png" ? "png" : parsedImage.mimeType === "image/webp" ? "webp" : "jpg";
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const filePrefix = flatFolder ? "not_fish" : "sell_fish";
   const filePart = safeFishFolder.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 40) || "fish";
-  const fileName = `sell_fish_${stamp}_${filePart}.${ext}`;
+  const fileName = `${filePrefix}_${stamp}_${filePart}.${ext}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -356,9 +364,11 @@ export async function uploadSellFishPhotoToDrive({
         action: "upload_sell_fish_image",
         secret,
         parent_folder_id: parentFolderId,
-        root_folder_name: "Sell Fish",
+        root_folder_name: safeRoot,
+        flat_folder: Boolean(flatFolder),
         fish_name: safeFishFolder,
         folder_name: safeFishFolder,
+        reason: String(reason || "").slice(0, 260),
         seller_name: String(sellerName || "Farmer").slice(0, 80),
         mime_type: parsedImage.mimeType,
         file_name: fileName,
