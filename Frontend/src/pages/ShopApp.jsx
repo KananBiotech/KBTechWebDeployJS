@@ -1840,7 +1840,7 @@ export default function ShopApp({ mode = "app" }) {
             />
           </div>
         ) : activeView === "sell-fish" ? (
-          <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+          <div className="mx-auto w-full max-w-7xl min-w-0 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <button

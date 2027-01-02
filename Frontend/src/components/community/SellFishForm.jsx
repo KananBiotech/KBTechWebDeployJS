@@ -196,7 +196,7 @@ export default function SellFishForm({ user, onCreated }) {
       setVerification(null);
       setRejectedMsg(
         err?.message ||
-          "Could not verify the photo with Gemini AI right now. Please try capturing again.",
+          "Could not verify the photo with KBTech AI right now. Please try capturing again.",
       );
     } finally {
       setVerifying(false);
@@ -292,7 +292,7 @@ export default function SellFishForm({ user, onCreated }) {
     setSuccess(false);
 
     if (verifying) {
-      setError("Please wait for Gemini AI to finish verifying your fish photo.");
+      setError("Please wait for KBTech AI to finish verifying your fish photo.");
       return;
     }
     if (form.fish_name.trim().length < 2) {
@@ -398,24 +398,26 @@ export default function SellFishForm({ user, onCreated }) {
   };
 
   return (
-    <div className="grid gap-8 lg:grid-cols-12">
+    <div className="grid w-full min-w-0 gap-5 sm:gap-6 lg:grid-cols-12 lg:gap-8">
       {/* Form */}
-      <form onSubmit={handleSubmit} className="space-y-6 lg:col-span-8">
+      <form onSubmit={handleSubmit} className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-8">
         {/* Step 1: Real-Time Camera Capture Only (No Gallery / File Upload) */}
-        <section className="rounded-[26px] border border-ink/10 bg-paper p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
+        <section className="min-w-0 overflow-hidden rounded-[26px] border border-ink/10 bg-paper p-4 sm:p-6 md:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
                 01
               </span>
-              <div>
-                <h3 className="text-lg font-bold text-ink">Capture Live Fish Photo</h3>
-                <p className="text-xs text-ink/55">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-bold leading-tight text-ink sm:text-lg">
+                  Capture Live Fish Photo
+                </h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-ink/55">
                   Real-time phone camera capture only — gallery upload is disabled for buyer trust.
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-sage px-2.5 py-1 text-[10px] font-bold text-emerald uppercase">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sage px-2.5 py-1 text-[10px] font-bold text-emerald uppercase">
               <Camera className="size-3" aria-hidden="true" />
               Live Camera Only
             </span>
@@ -489,9 +491,9 @@ export default function SellFishForm({ user, onCreated }) {
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink/55 px-4 text-center text-cream backdrop-blur-xs">
                       <Loader2 className="size-7 animate-spin text-mint" aria-hidden="true" />
                       <p className="text-xs font-bold">
-                        Analyzing with Gemini AI...
+                        Analyzing with KBTech AI...
                       </p>
-                      <p className="text-[11px] text-cream/80">
+                      <p className="max-w-[240px] text-[11px] leading-snug text-cream/80">
                         Checking if this is a real fish photo &amp; detecting species
                       </p>
                     </div>
@@ -535,8 +537,8 @@ export default function SellFishForm({ user, onCreated }) {
                     <p className="flex items-center gap-1.5 font-bold text-emerald">
                       <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
                       {verification.fish_name
-                        ? `Gemini detected "${verification.fish_name}" — auto-filled Fish / Item Name below!`
-                        : "Real fish photo verified by Gemini AI."}
+                        ? `KBTech AI detected "${verification.fish_name}" — auto-filled Fish / Item Name below!`
+                        : "Real fish photo verified by KBTech AI."}
                     </p>
                     {verification.reason && (
                       <p className="mt-0.5 text-ink/65">{verification.reason}</p>
@@ -581,8 +583,8 @@ export default function SellFishForm({ user, onCreated }) {
                       ? "Opening live camera..."
                       : "Take a real-time photo with your camera"}
                 </p>
-                <p className="mt-1 text-xs text-ink/50">
-                  Gemini AI checks if it&apos;s a real fish &amp; auto-fills the fish name. Stored in Drive under Sell Fish/&lt;Fish Name&gt;.
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-ink/50">
+                  KBTech AI checks if it&apos;s a real fish &amp; auto-fills the fish name. Stored in Drive under Sell Fish/&lt;Fish Name&gt;.
                 </p>
                 <button
                   type="button"
@@ -605,14 +607,16 @@ export default function SellFishForm({ user, onCreated }) {
         </section>
 
         {/* Step 2: Fish & Pricing Details */}
-        <section className="rounded-[26px] border border-ink/10 bg-paper p-6 sm:p-8">
-          <div className="flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
+        <section className="min-w-0 overflow-hidden rounded-[26px] border border-ink/10 bg-paper p-4 sm:p-6 md:p-8">
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
               02
             </span>
-            <div>
-              <h3 className="text-lg font-bold text-ink">Fish & Pricing Details</h3>
-              <p className="text-xs text-ink/55">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-base font-bold leading-tight text-ink sm:text-lg">
+                Fish &amp; Pricing Details
+              </h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-ink/55">
                 Pick a popular species or type anything you want to sell — fish, seed, feed, or equipment.
               </p>
             </div>
@@ -804,15 +808,17 @@ export default function SellFishForm({ user, onCreated }) {
         </section>
 
         {/* Step 3: Farm Details */}
-        <section className="rounded-[26px] border border-ink/10 bg-paper p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
+        <section className="min-w-0 overflow-hidden rounded-[26px] border border-ink/10 bg-paper p-4 sm:p-6 md:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
                 03
               </span>
-              <div>
-                <h3 className="text-lg font-bold text-ink">Farm Details & Location</h3>
-                <p className="text-xs text-ink/55">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-bold leading-tight text-ink sm:text-lg">
+                  Farm Details &amp; Location
+                </h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-ink/55">
                   GPS location helps nearby buyers discover your farm 1st when searching!
                 </p>
               </div>
@@ -1015,7 +1021,7 @@ export default function SellFishForm({ user, onCreated }) {
       </form>
 
       {/* Sticky Live Buyer Preview */}
-      <aside className="lg:col-span-4">
+      <aside className="min-w-0 lg:col-span-4">
         <div className="lg:sticky lg:top-24 space-y-3">
           <p className="text-xs font-bold tracking-wider text-emerald uppercase">
             Live Buyer Preview

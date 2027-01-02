@@ -182,7 +182,7 @@ export async function analyzeSellFishImage({
   }
 
   const modelList = Array.isArray(models) && models.length ? models : getSellFishModels();
-  let lastError = "Could not verify image with Gemini AI.";
+  let lastError = "Could not verify image with KBTech AI.";
 
   for (const { label, key } of entries) {
     for (const model of modelList) {

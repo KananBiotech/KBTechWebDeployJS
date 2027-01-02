@@ -1468,7 +1468,7 @@ router.post("/analyze-fish-photo", async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({
-      error: err?.message || "Could not verify photo with Gemini AI.",
+      error: err?.message || "Could not verify photo with KBTech AI.",
     });
   }
 });
