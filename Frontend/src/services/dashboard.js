@@ -36,6 +36,17 @@ export async function saveUserLocation(location) {
   });
 }
 
+export async function fetchUserProfile() {
+  return apiRequest("/api/auth/profile/");
+}
+
+export async function updateUserProfile(payload) {
+  return apiRequest("/api/auth/profile/", {
+    method: "PUT",
+    body: payload,
+  });
+}
+
 export async function listActivities(dateStr) {
   const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : "";
   const data = await apiRequest(`/api/dashboard/activities/${qs}`);

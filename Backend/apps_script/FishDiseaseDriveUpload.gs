@@ -38,12 +38,17 @@ function doPost(event) {
       return jsonResponse({ success: false, error: 'Unauthorized request.' });
     }
 
-    if (data.action !== 'upload_fish_disease_image') {
-      return jsonResponse({ success: false, error: 'Unsupported action: ' + data.action });
+    if (data.action === 'upload_fish_disease_image') {
+      var result = saveFishDiseaseImage(data, props);
+      return jsonResponse(result);
     }
 
-    var result = saveFishDiseaseImage(data, props);
-    return jsonResponse(result);
+    if (data.action === 'upload_sell_fish_image') {
+      var sellResult = saveSellFishImage(data, props);
+      return jsonResponse(sellResult);
+    }
+
+    return jsonResponse({ success: false, error: 'Unsupported action: ' + data.action });
   } catch (error) {
     console.error('FishDiseaseDriveUpload Error:', error);
     return jsonResponse({ success: false, error: String(error && error.message ? error.message : error) });
@@ -115,6 +120,67 @@ function saveFishDiseaseImage(data, props) {
     folder_id: diseaseFolder.getId(),
     folder_name: diseaseFolder.getName(),
     folder_url: 'https://drive.google.com/drive/folders/' + diseaseFolder.getId(),
+    parent_folder_id: parentFolderId
+  };
+}
+
+function saveSellFishImage(data, props) {
+  var parentFolderId = String(
+    data.parent_folder_id ||
+    props.getProperty('SELL_FISH_DRIVE_FOLDER_ID') ||
+    props.getProperty('FISH_DISEASE_DRIVE_FOLDER_ID') ||
+    DEFAULT_PARENT_FOLDER_ID
+  ).trim();
+
+  if (!parentFolderId) {
+    throw new Error('Parent Google Drive folder ID is missing.');
+  }
+
+  var base64Data = String(data.image_base64 || '').trim();
+  if (!base64Data) {
+    throw new Error('image_base64 is required.');
+  }
+  if (base64Data.length > MAX_BASE64_LENGTH) {
+    throw new Error('Image exceeds allowed upload size.');
+  }
+
+  var mimeType = sanitizeMimeType(data.mime_type);
+  var ext = extensionForMime(mimeType);
+  var rootFolderName = sanitizeFolderName(data.root_folder_name || 'Sell Fish');
+  var fishFolderName = sanitizeFolderName(data.folder_name || data.fish_name || 'Unidentified Fish');
+  var sellerName = sanitizeFilePart(data.seller_name || 'Farmer');
+  var timestamp = new Date();
+
+  var parentFolder = DriveApp.getFolderById(parentFolderId);
+  var sellFishRoot = findOrCreateSubfolder(parentFolder, rootFolderName);
+  var fishFolder = findOrCreateSubfolder(sellFishRoot, fishFolderName);
+
+  var stamp = Utilities.formatDate(timestamp, 'UTC', 'yyyyMMdd_HHmmss');
+  var fileName =
+    sanitizeFilePart(data.file_name || '') ||
+    stamp + '_' + sanitizeFilePart(fishFolderName) + '_' + sellerName + '.' + ext;
+
+  var bytes = Utilities.base64Decode(base64Data);
+  var blob = Utilities.newBlob(bytes, mimeType, fileName);
+  var file = fishFolder.createFile(blob);
+
+  file.setDescription(
+    'Fish: ' + fishFolderName +
+    '\nFolder Path: ' + rootFolderName + '/' + fishFolderName +
+    '\nSeller: ' + String(data.seller_name || 'Farmer').slice(0, 80) +
+    '\nUploaded (UTC): ' + timestamp.toISOString() +
+    '\nSource: KBTech Farmer Community — Sell Your Fish (Gemini Verified)'
+  );
+
+  return {
+    success: true,
+    file_id: file.getId(),
+    file_name: file.getName(),
+    file_url: 'https://drive.google.com/file/d/' + file.getId() + '/view',
+    folder_id: fishFolder.getId(),
+    folder_name: fishFolder.getName(),
+    folder_path: rootFolderName + '/' + fishFolder.getName(),
+    folder_url: 'https://drive.google.com/drive/folders/' + fishFolder.getId(),
     parent_folder_id: parentFolderId
   };
 }

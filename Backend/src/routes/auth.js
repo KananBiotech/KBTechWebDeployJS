@@ -4,6 +4,8 @@ import { sendAppScriptEmail } from "../lib/emailDelivery.js";
 import { getDatabase, mongoErrorMessage } from "../lib/mongo.js";
 import { checkPassword, makePassword } from "../lib/password.js";
 import {
+  cleanAddress,
+  cleanAvatar,
   cleanLocation,
   createSession,
   extractToken,
@@ -473,6 +475,127 @@ async function handleUserLocation(req, res) {
 router.get("/location", handleUserLocation);
 router.post("/location", handleUserLocation);
 router.put("/location", handleUserLocation);
+
+async function handleUserProfile(req, res) {
+  const token = extractToken(req);
+  if (!token) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+  try {
+    const db = await getDatabase();
+    const session = await db.collection("sessions").findOne({
+      token,
+      expires_at: { $gt: new Date() },
+    });
+    if (!session) {
+      return res.status(401).json({ message: "Invalid or expired session." });
+    }
+    const user = await db.collection("users").findOne({ _id: session.user_id });
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    if (req.method === "GET") {
+      return res.json({ user: publicUser(user) });
+    }
+
+    const body = req.body || {};
+    const updates = { updated_at: new Date() };
+
+    if (body.first_name !== undefined || body.firstName !== undefined) {
+      const fn = String(body.first_name ?? body.firstName ?? "").trim().slice(0, 80);
+      if (!fn) {
+        return res.status(400).json({ message: "First name is required." });
+      }
+      updates.first_name = fn;
+    }
+    if (body.last_name !== undefined || body.lastName !== undefined) {
+      updates.last_name = String(body.last_name ?? body.lastName ?? "").trim().slice(0, 80);
+    }
+    if (body.phone !== undefined) {
+      const phone = String(body.phone ?? "").trim().slice(0, 25);
+      const digits = phone.replace(/\D/g, "");
+      if (phone && (digits.length < 7 || digits.length > 15)) {
+        return res.status(400).json({ message: "Enter a valid mobile number." });
+      }
+      updates.phone = phone;
+    }
+    if (body.alt_phone !== undefined || body.altPhone !== undefined) {
+      const alt = String(body.alt_phone ?? body.altPhone ?? "").trim().slice(0, 25);
+      const digits = alt.replace(/\D/g, "");
+      if (alt && (digits.length < 7 || digits.length > 15)) {
+        return res.status(400).json({ message: "Enter a valid alternate/WhatsApp number." });
+      }
+      updates.alt_phone = alt;
+    }
+    if (body.farm_type !== undefined || body.farmType !== undefined) {
+      updates.farm_type = String(body.farm_type ?? body.farmType ?? "").trim().slice(0, 60);
+    }
+    if (body.farm_name !== undefined || body.farmName !== undefined) {
+      updates.farm_name = String(body.farm_name ?? body.farmName ?? "").trim().slice(0, 120);
+    }
+    if (body.bio !== undefined) {
+      updates.bio = String(body.bio ?? "").trim().slice(0, 500);
+    }
+    if (body.gender !== undefined) {
+      updates.gender = String(body.gender ?? "").trim().slice(0, 30);
+    }
+    if (body.dob !== undefined) {
+      updates.dob = String(body.dob ?? "").trim().slice(0, 20);
+    }
+    if (body.language !== undefined) {
+      updates.language = normalizeLanguage(body.language);
+    }
+    if (body.avatar !== undefined) {
+      const rawAvatar = String(body.avatar ?? "").trim();
+      if (rawAvatar && !cleanAvatar(rawAvatar)) {
+        return res.status(400).json({
+          message: "Profile photo must be JPG, PNG, or WebP and under 600 KB.",
+        });
+      }
+      updates.avatar = cleanAvatar(rawAvatar);
+    }
+    if (body.address !== undefined) {
+      const addr = cleanAddress(body.address);
+      updates.address = addr;
+      if (addr && (addr.area || addr.city || addr.district || addr.state)) {
+        const prevLoc =
+          user.location && typeof user.location === "object" ? user.location : {};
+        const displayParts = [
+          ...new Set(
+            [addr.area || addr.city, addr.district, addr.state, addr.country].filter(Boolean),
+          ),
+        ];
+        updates.location = cleanLocation({
+          ...prevLoc,
+          area: addr.area,
+          city: addr.city,
+          district: addr.district,
+          state: addr.state,
+          pincode: addr.pincode,
+          country: addr.country || "India",
+          display_name: displayParts.join(", "),
+          source: prevLoc.source || "manual",
+        });
+        if (addr.state) updates.state = addr.state;
+      }
+    }
+
+    await db.collection("users").updateOne({ _id: user._id }, { $set: updates });
+    const updated = await db.collection("users").findOne({ _id: user._id });
+    return res.json({
+      message: "Account details saved.",
+      user: publicUser(updated),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: mongoErrorMessage(error) });
+  }
+}
+
+router.get("/profile", handleUserProfile);
+router.post("/profile", handleUserProfile);
+router.put("/profile", handleUserProfile);
+router.patch("/profile", handleUserProfile);
 
 async function handleUserLanguage(req, res) {
   try {

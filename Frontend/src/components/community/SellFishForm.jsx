@@ -1,16 +1,19 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Camera,
   CheckCircle2,
-  ImagePlus,
   Loader2,
   LocateFixed,
   MapPin,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
   Store,
-  Upload,
   X,
 } from "lucide-react";
 import {
+  analyzeSellFishPhoto,
   COMMUNITY_CATEGORIES,
   compressImageFile,
   createCommunityListing,
@@ -23,7 +26,9 @@ import { reverseGeocode } from "../../services/dashboard.js";
 import FishCard from "./FishCard.jsx";
 
 export default function SellFishForm({ user, onCreated }) {
-  const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
   const savedLoc = user?.location || {};
 
   const [form, setForm] = useState({
@@ -54,7 +59,14 @@ export default function SellFishForm({ user, onCreated }) {
     lon: savedLoc.lon ?? null,
   });
 
-  const [dragActive, setDragActive] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [facingMode, setFacingMode] = useState("environment");
+  const [cameraError, setCameraError] = useState("");
+  const [capturedAt, setCapturedAt] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [verification, setVerification] = useState(null);
+  const [rejectedMsg, setRejectedMsg] = useState("");
   const [compressing, setCompressing] = useState(false);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -63,25 +75,178 @@ export default function SellFishForm({ user, onCreated }) {
 
   const set = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
+  const stopCamera = useCallback(() => {
+    const stream = streamRef.current;
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraOpen(false);
+    setCameraLoading(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (cameraOpen && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [cameraOpen]);
+
+  const startLiveCamera = async (nextFacing = facingMode) => {
+    setError("");
+    setCameraError("");
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      // Fallback strictly to device camera (capture="environment") on older WebViews / HTTP LAN
+      cameraInputRef.current?.click();
+      return;
+    }
+
+    setCameraLoading(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: nextFacing },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setFacingMode(nextFacing);
+      setCameraOpen(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+      }
+    } catch (err) {
+      const denied = err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError";
+      if (denied) {
+        setCameraError(
+          "Camera permission was denied. Allow camera access in your browser/app settings to capture a live fish photo.",
+        );
+      } else {
+        setCameraError(
+          "Live camera preview isn't available here. Trying device camera instead...",
+        );
+        cameraInputRef.current?.click();
+      }
+    } finally {
+      setCameraLoading(false);
+    }
+  };
+
+  const switchCamera = () => {
+    const next = facingMode === "environment" ? "user" : "environment";
+    startLiveCamera(next);
+  };
+
+  const verifyCapturedPhoto = useCallback(async (dataUrl) => {
+    setVerifying(true);
+    setRejectedMsg("");
+    setVerification(null);
+    setError("");
+    try {
+      const res = await analyzeSellFishPhoto(dataUrl);
+      if (!res?.valid || res?.is_real_fish === false) {
+        setForm((prev) => ({ ...prev, image_url: "" }));
+        setCapturedAt("");
+        setVerification(null);
+        setRejectedMsg(
+          res?.reason ||
+            "This is not a real fish photo. Please capture again with a real fish in front of your camera.",
+        );
+        return;
+      }
+
+      setForm((prev) => {
+        const next = { ...prev, image_url: dataUrl };
+        if (res.fish_name) {
+          next.fish_name = res.fish_name;
+        }
+        if (res.category && COMMUNITY_CATEGORIES.includes(res.category)) {
+          next.category = res.category;
+        }
+        return next;
+      });
+      setCapturedAt(
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      );
+      setVerification(res);
+    } catch (err) {
+      // Clear unverified photo on server/API failure so unverified uploads don't slip through
+      setForm((prev) => ({ ...prev, image_url: "" }));
+      setCapturedAt("");
+      setVerification(null);
+      setRejectedMsg(
+        err?.message ||
+          "Could not verify the photo with Gemini AI right now. Please try capturing again.",
+      );
+    } finally {
+      setVerifying(false);
+    }
+  }, []);
+
+  const captureFromVideo = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setCameraError("Camera is still warming up. Please tap Capture again.");
+      return;
+    }
+    const maxDim = 960;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (width > maxDim || height > maxDim) {
+      if (width >= height) {
+        height = Math.round((height * maxDim) / width);
+        width = maxDim;
+      } else {
+        width = Math.round((width * maxDim) / height);
+        height = maxDim;
+      }
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+    setForm((prev) => ({ ...prev, image_url: dataUrl }));
+    stopCamera();
+    verifyCapturedPhoto(dataUrl);
+  };
+
   const handleImageFile = async (file) => {
     if (!file) return;
     setError("");
+    setCameraError("");
+    setRejectedMsg("");
     setCompressing(true);
     try {
       const dataUrl = await compressImageFile(file);
       setForm((prev) => ({ ...prev, image_url: dataUrl }));
+      setCompressing(false);
+      await verifyCapturedPhoto(dataUrl);
     } catch (err) {
-      setError(err.message || "Could not process image.");
-    } finally {
+      setError(err.message || "Could not process captured photo.");
       setCompressing(false);
     }
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setDragActive(false);
-    const file = e.dataTransfer?.files?.[0];
-    if (file) handleImageFile(file);
   };
 
   const useGpsLocation = () => {
@@ -126,6 +291,10 @@ export default function SellFishForm({ user, onCreated }) {
     setError("");
     setSuccess(false);
 
+    if (verifying) {
+      setError("Please wait for Gemini AI to finish verifying your fish photo.");
+      return;
+    }
     if (form.fish_name.trim().length < 2) {
       setError("Please enter the name of the fish or item you want to sell.");
       return;
@@ -232,89 +401,205 @@ export default function SellFishForm({ user, onCreated }) {
     <div className="grid gap-8 lg:grid-cols-12">
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-6 lg:col-span-8">
-        {/* Step 1: Fish Photo Upload */}
+        {/* Step 1: Real-Time Camera Capture Only (No Gallery / File Upload) */}
         <section className="rounded-[26px] border border-ink/10 bg-paper p-6 sm:p-8">
-          <div className="flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
-              01
-            </span>
-            <div>
-              <h3 className="text-lg font-bold text-ink">Upload Fish or Product Photo</h3>
-              <p className="text-xs text-ink/55">
-                Clear real photos help nearby buyers trust your harvest and order faster.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 place-items-center rounded-xl bg-ink text-xs font-bold text-mint">
+                01
+              </span>
+              <div>
+                <h3 className="text-lg font-bold text-ink">Capture Live Fish Photo</h3>
+                <p className="text-xs text-ink/55">
+                  Real-time phone camera capture only — gallery upload is disabled for buyer trust.
+                </p>
+              </div>
             </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sage px-2.5 py-1 text-[10px] font-bold text-emerald uppercase">
+              <Camera className="size-3" aria-hidden="true" />
+              Live Camera Only
+            </span>
           </div>
 
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragActive(true);
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={handleDrop}
-            className={`mt-5 relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
-              dragActive
-                ? "border-emerald bg-sage/60"
-                : "border-ink/15 bg-cream/55 hover:border-emerald/50"
-            }`}
-          >
+          <div className="mt-5 relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-emerald/25 bg-cream/55 p-4 text-center sm:p-6">
+            {/* Hidden camera-only fallback (used strictly if browser blocks live WebRTC preview) */}
             <input
-              ref={fileInputRef}
+              ref={cameraInputRef}
               type="file"
               accept="image/*"
-              className="sr-only"
-              onChange={(e) => handleImageFile(e.target.files?.[0])}
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                handleImageFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
             />
 
-            {form.image_url ? (
-              <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-ink/10">
-                <img
-                  src={form.image_url}
-                  alt="Uploaded preview"
-                  className="aspect-[16/10] w-full object-cover"
-                />
-                <div className="absolute right-2.5 bottom-2.5 flex gap-2">
+            {cameraOpen ? (
+              <div className="w-full max-w-md space-y-3">
+                <div className="relative overflow-hidden rounded-2xl border border-ink/15 bg-black">
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="aspect-[4/3] w-full object-cover"
+                  />
+                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xs">
+                    <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
+                    Live Preview
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-ink/85 px-3 py-1.5 text-xs font-semibold text-cream backdrop-blur-md hover:bg-emerald"
+                    onClick={switchCamera}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-ink/15 bg-paper px-3.5 text-xs font-semibold text-ink hover:border-emerald"
                   >
-                    <Camera className="size-3.5" aria-hidden="true" />
-                    Replace
+                    <RefreshCw className="size-3.5" aria-hidden="true" />
+                    Flip Camera
                   </button>
                   <button
                     type="button"
-                    onClick={() => setForm((p) => ({ ...p, image_url: "" }))}
-                    className="grid size-8 place-items-center rounded-xl bg-red-600 text-white hover:bg-red-700"
-                    aria-label="Remove image"
+                    onClick={captureFromVideo}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald px-5 text-xs font-bold text-white shadow-sm hover:bg-ink hover:text-mint"
                   >
-                    <X className="size-4" />
+                    <Camera className="size-4" aria-hidden="true" />
+                    Capture Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={stopCamera}
+                    className="inline-flex h-10 items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3.5 text-xs font-semibold text-red-600 hover:bg-red-600 hover:text-white"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                    Cancel
                   </button>
                 </div>
               </div>
+            ) : form.image_url ? (
+              <div className="w-full max-w-md space-y-2.5">
+                <div className="relative overflow-hidden rounded-2xl border border-ink/10">
+                  <img
+                    src={form.image_url}
+                    alt="Captured live photo"
+                    className={`aspect-[16/10] w-full object-cover ${verifying ? "opacity-70" : ""}`}
+                  />
+                  {verifying ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink/55 px-4 text-center text-cream backdrop-blur-xs">
+                      <Loader2 className="size-7 animate-spin text-mint" aria-hidden="true" />
+                      <p className="text-xs font-bold">
+                        Analyzing with Gemini AI...
+                      </p>
+                      <p className="text-[11px] text-cream/80">
+                        Checking if this is a real fish photo &amp; detecting species
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-emerald px-2.5 py-1 text-[10px] font-bold text-white shadow-sm">
+                        <ShieldCheck className="size-3" aria-hidden="true" />
+                        {verification?.fish_name
+                          ? `Verified · ${verification.fish_name} (${verification.confidence || 0}%)`
+                          : `Verified Real Fish${capturedAt ? ` · ${capturedAt}` : ""}`}
+                      </span>
+                      <div className="absolute right-2.5 bottom-2.5 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startLiveCamera()}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-ink/85 px-3 py-1.5 text-xs font-semibold text-cream backdrop-blur-md hover:bg-emerald"
+                        >
+                          <Camera className="size-3.5" aria-hidden="true" />
+                          Retake
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm((p) => ({ ...p, image_url: "" }));
+                            setCapturedAt("");
+                            setVerification(null);
+                            setRejectedMsg("");
+                          }}
+                          className="grid size-8 place-items-center rounded-xl bg-red-600 text-white hover:bg-red-700"
+                          aria-label="Remove captured photo"
+                        >
+                          <X className="size-4" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {!verifying && verification && (
+                  <div className="rounded-xl border border-emerald/25 bg-sage/70 px-3.5 py-2.5 text-left text-[11px]">
+                    <p className="flex items-center gap-1.5 font-bold text-emerald">
+                      <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+                      {verification.fish_name
+                        ? `Gemini detected "${verification.fish_name}" — auto-filled Fish / Item Name below!`
+                        : "Real fish photo verified by Gemini AI."}
+                    </p>
+                    {verification.reason && (
+                      <p className="mt-0.5 text-ink/65">{verification.reason}</p>
+                    )}
+                    {verification.drive_upload?.message && (
+                      <p className="mt-1 font-semibold text-ink/75">
+                        Drive: {verification.drive_upload.message}
+                        {verification.drive_upload.folder_path && verification.drive_upload.uploaded
+                          ? ""
+                          : verification.drive_upload.folder_path
+                            ? ` (${verification.drive_upload.folder_path})`
+                            : ""}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             ) : (
-              <div className="py-4">
+              <div className="py-5">
+                {rejectedMsg && (
+                  <div className="mx-auto mb-4 max-w-md rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-left">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-red-700">
+                      <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                      Photo Not Accepted — Capture Again
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-red-700/85">
+                      {rejectedMsg}
+                    </p>
+                  </div>
+                )}
                 <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-sage text-emerald">
-                  {compressing ? (
+                  {compressing || cameraLoading ? (
                     <Loader2 className="size-6 animate-spin" aria-hidden="true" />
                   ) : (
-                    <ImagePlus className="size-6" aria-hidden="true" />
+                    <Camera className="size-6" aria-hidden="true" />
                   )}
                 </span>
                 <p className="mt-3 text-sm font-semibold text-ink">
-                  {compressing ? "Optimizing image..." : "Drag & drop your fish photo here"}
+                  {compressing
+                    ? "Optimizing captured photo..."
+                    : cameraLoading
+                      ? "Opening live camera..."
+                      : "Take a real-time photo with your camera"}
                 </p>
-                <p className="mt-1 text-xs text-ink/50">JPG, PNG, or WebP · Auto-compressed for fast loading</p>
+                <p className="mt-1 text-xs text-ink/50">
+                  Gemini AI checks if it&apos;s a real fish &amp; auto-fills the fish name. Stored in Drive under Sell Fish/&lt;Fish Name&gt;.
+                </p>
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-cream transition-colors hover:bg-emerald"
+                  onClick={() => startLiveCamera()}
+                  disabled={cameraLoading || compressing}
+                  className="mt-4 inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-xs font-bold text-mint transition-colors hover:bg-emerald hover:text-cream disabled:opacity-60"
                 >
-                  <Upload className="size-3.5" aria-hidden="true" />
-                  Choose Photo from Device
+                  <Camera className="size-4" aria-hidden="true" />
+                  {rejectedMsg ? "Recapture Real Fish Photo" : "Open Camera & Capture"}
                 </button>
               </div>
+            )}
+
+            {cameraError && (
+              <p className="mt-3 max-w-md rounded-xl border border-amber/40 bg-amber/15 px-3 py-2 text-[11px] font-medium text-amber-900">
+                {cameraError}
+              </p>
             )}
           </div>
         </section>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   BarChart3,
   Bell,
   BellOff,
@@ -41,6 +42,7 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import ListingDetailModal from "../components/community/ListingDetailModal.jsx";
 import OrdersPanel from "../components/community/OrdersPanel.jsx";
+import SellFishForm from "../components/community/SellFishForm.jsx";
 import NotificationPermissionModal from "../components/shop/NotificationPermissionModal.jsx";
 import LocationPermissionModal from "../components/shop/LocationPermissionModal.jsx";
 import PullToRefresh from "../components/shop/PullToRefresh.jsx";
@@ -49,6 +51,7 @@ import FarmSeasonWorkspace from "../components/shop/farm/FarmSeasonWorkspace.jsx
 import FeedCalculationPage from "../components/dashboard/farm/FeedCalculationPage.jsx";
 import FishProductPage from "../components/shop/FishProductPage.jsx";
 import KBTechAssistantPage from "../components/shop/ai/KBTechAssistantPage.jsx";
+import MyAccountPage from "../components/shop/MyAccountPage.jsx";
 import {
   readFarmSeasons,
   saveFarmSeasons,
@@ -172,7 +175,7 @@ function initBuyerLocation(user) {
 
 export default function ShopApp({ mode = "app" }) {
   const isCommunityMode = mode === "community";
-  const { user, signOut } = useAuth();
+  const { user, updateUser, signOut } = useAuth();
   const {
     showToast,
     openChat,
@@ -681,6 +684,19 @@ export default function ShopApp({ mode = "app" }) {
     navigate("/login", { state: { from: isCommunityMode ? "/community" : "/app" } });
   }, [isCommunityMode, navigate]);
 
+  const openSellFish = useCallback(() => {
+    if (!user) {
+      showToast("Please sign in to sell your fish on Farmer Community.", {
+        title: "Sign In Required",
+        type: "info",
+      });
+      redirectToSignIn();
+      return;
+    }
+    setActiveView("sell-fish");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [redirectToSignIn, showToast, user]);
+
   const handleUseGps = () => {
     if (!navigator.geolocation) {
       showToast("GPS is not supported on this device.", { title: "Location", type: "info" });
@@ -1053,7 +1069,15 @@ export default function ShopApp({ mode = "app" }) {
                       : "text-ink/85 hover:bg-cream hover:text-ink"
                   }`}
                 >
-                  <User className="size-4.5 shrink-0" aria-hidden="true" />
+                  {user.avatar ? (
+                    <img
+                      src={user.avatar}
+                      alt={user.name || "Account"}
+                      className="size-6 shrink-0 rounded-full border border-emerald/40 object-cover"
+                    />
+                  ) : (
+                    <User className="size-4.5 shrink-0" aria-hidden="true" />
+                  )}
                   <span className="hidden max-w-[150px] truncate sm:inline">
                     {user.name || user.email?.split("@")[0] || "Account"}
                   </span>
@@ -1610,6 +1634,36 @@ export default function ShopApp({ mode = "app" }) {
                   </>
                 )}
 
+                {isCommunityMode && (
+                  <button
+                    type="button"
+                    onClick={openSellFish}
+                    aria-label="Sell Your Fish"
+                    className="group flex shrink-0 flex-col items-center gap-2"
+                  >
+                    <span className="relative">
+                      <span
+                        className="grid size-[74px] place-items-center overflow-hidden rounded-full border-[3.5px] border-[#0e9f6e] bg-[#eef8f2] p-2.5 transition-all group-hover:border-[#047857] group-hover:scale-105 sm:size-[86px]"
+                        style={{
+                          boxShadow:
+                            "0 0 0 2px rgba(16,185,129,0.22), inset 0 2px 5px rgba(11,122,83,0.16), 0 8px 18px -10px rgba(11,122,83,0.52)",
+                        }}
+                      >
+                        <Plus
+                          className="size-8 text-[#0b7a53] transition-transform group-hover:rotate-90 sm:size-9"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span className="absolute right-0 bottom-0 rounded-full border-2 border-white bg-ink px-1.5 py-0.5 text-[9px] leading-none font-bold text-mint shadow-sm">
+                        SELL
+                      </span>
+                    </span>
+                    <span className="max-w-[96px] text-center text-[13px] leading-tight font-bold text-[#0b7a53]">
+                      Sell Your Fish
+                    </span>
+                  </button>
+                )}
+
                 {isCommunityMode && APP_CATEGORIES.map((cat) => {
                   const active = category === cat.id;
                   const CatIcon = cat.icon;
@@ -1785,6 +1839,48 @@ export default function ShopApp({ mode = "app" }) {
               }}
             />
           </div>
+        ) : activeView === "sell-fish" ? (
+          <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.history.length > 1 &&
+                      window.history.state?.kbtechView === "sell-fish"
+                    ) {
+                      window.history.back();
+                    } else {
+                      setActiveView("home");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald transition-colors hover:text-ink"
+                >
+                  <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  Back to Farmer Community
+                </button>
+                <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                  Sell Your Fish
+                </h1>
+                <p className="text-xs text-ink/60">
+                  List your fresh fish, fingerlings, prawn, feed, or equipment on KBTech Farmer Community.
+                </p>
+              </div>
+            </div>
+            <SellFishForm
+              user={user}
+              onCreated={() => {
+                loadProducts();
+                showToast("Your listing is now live on Farmer Community!", {
+                  title: "Listing Published",
+                });
+                setActiveView("home");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          </div>
         ) : activeView === "cart" ? (
           <ShopCartView
             cart={cart}
@@ -1876,194 +1972,41 @@ export default function ShopApp({ mode = "app" }) {
             )}
           </section>
         ) : activeView === "account" ? (
-          <section className="mx-auto max-w-lg space-y-4">
-            <h1 className="text-2xl font-bold tracking-tight text-ink">Account</h1>
-            {!user ? (
-              <div className="rounded-[26px] border border-ink/10 bg-paper p-6 text-center shadow-[0_14px_40px_-28px_rgba(7,17,14,0.22)]">
-                <img
-                  src="/kbtech-icon-192.png"
-                  alt="KBTech"
-                  className="mx-auto size-16 rounded-2xl border border-ink/10 bg-white object-cover"
-                />
-                <h2 className="mt-4 text-xl font-bold text-ink">Welcome to KBTech</h2>
-                <p className="mt-1 text-xs text-ink/60">
-                  Sign in or sign up to unlock verified farm contacts, orders, and live tracking.
-                </p>
-                <div className="mt-6 space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={redirectToSignIn}
-                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-ink text-xs font-bold text-mint hover:bg-emerald hover:text-cream"
-                  >
-                    <LogIn className="size-4" />
-                    Sign In
-                  </button>
-                  <Link
-                    to="/register"
-                    state={{ from: "/app" }}
-                    className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-ink/15 bg-cream text-xs font-bold text-ink hover:border-emerald hover:text-emerald"
-                  >
-                    Create New Account
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={toggleAppNotifications}
-                    className="inline-flex h-10 w-full items-center justify-between rounded-xl border border-ink/12 bg-cream/60 px-3.5 text-xs font-semibold text-ink hover:border-emerald"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      {notificationsEnabled ? (
-                        <Bell className="size-3.5 text-emerald" />
-                      ) : (
-                        <BellOff className="size-3.5 text-ink/45" />
-                      )}
-                      App Notifications
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        notificationsEnabled
-                          ? "bg-emerald/15 text-emerald"
-                          : notificationPermission === "denied"
-                            ? "bg-red-50 text-red-600"
-                            : "bg-ink/10 text-ink/60"
-                      }`}
-                    >
-                      {notificationsEnabled
-                        ? "ON"
-                        : notificationPermission === "denied"
-                          ? "Blocked"
-                          : notificationPermission === "unsupported"
-                            ? "N/A"
-                            : "Turn On"}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={updateAvailable ? applyAppUpdate : checkForAppUpdate}
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-emerald/25 bg-sage/50 text-xs font-semibold text-emerald hover:bg-sage"
-                  >
-                    <RefreshCw className="size-3.5" />
-                    {updateAvailable ? "Update Available — Update Now" : "Check for App Updates"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4 rounded-[26px] border border-ink/10 bg-paper p-6 shadow-[0_14px_40px_-28px_rgba(7,17,14,0.22)]">
-                <div className="flex items-center gap-3.5 border-b border-ink/8 pb-4">
-                  <span className="grid size-13 place-items-center rounded-2xl bg-ink text-lg font-bold text-mint">
-                    {(user.name || user.email || "U").slice(0, 1).toUpperCase()}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-base font-bold text-ink">{user.name || "Buyer"}</p>
-                    <p className="truncate text-xs text-ink/55">{user.email}</p>
-                  </div>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setActiveView("orders")}
-                    className="flex w-full items-center justify-between rounded-2xl border border-ink/10 bg-cream/55 px-4 py-3 font-semibold text-ink hover:border-emerald"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <Package className="size-4 text-emerald" />
-                      My Orders
-                    </span>
-                    <ChevronRight className="size-4 text-ink/35" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView("wishlist")}
-                    className="flex w-full items-center justify-between rounded-2xl border border-ink/10 bg-cream/55 px-4 py-3 font-semibold text-ink hover:border-emerald"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <Heart className="size-4 text-emerald" />
-                      Saved Items ({wishlistIds.length})
-                    </span>
-                    <ChevronRight className="size-4 text-ink/35" />
-                  </button>
-                  <Link
-                    to="/setup-location"
-                    className="flex w-full items-center justify-between rounded-2xl border border-ink/10 bg-cream/55 px-4 py-3 font-semibold text-ink hover:border-emerald"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <MapPin className="size-4 text-emerald" />
-                      Delivery Location
-                    </span>
-                    <ChevronRight className="size-4 text-ink/35" />
-                  </Link>
-                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-cream/55 px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={toggleAppNotifications}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left font-semibold text-ink hover:text-emerald"
-                    >
-                      {notificationsEnabled ? (
-                        <Bell className="size-4 shrink-0 text-emerald" />
-                      ) : (
-                        <BellOff className="size-4 shrink-0 text-ink/45" />
-                      )}
-                      <span className="truncate">
-                        App Notifications{" "}
-                        <span
-                          className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                            notificationsEnabled
-                              ? backgroundPushActive
-                                ? "bg-emerald/15 text-emerald"
-                                : "bg-amber/20 text-amber-900"
-                              : notificationPermission === "denied"
-                                ? "bg-red-50 text-red-600"
-                                : "bg-ink/10 text-ink/60"
-                          }`}
-                        >
-                          {notificationsEnabled
-                            ? backgroundPushActive
-                              ? "ON · Background"
-                              : "ON · App Open"
-                            : notificationPermission === "denied"
-                              ? "Blocked"
-                              : notificationPermission === "unsupported"
-                                ? "N/A"
-                                : "OFF"}
-                        </span>
-                      </span>
-                    </button>
-                    {notificationPermission !== "unsupported" && (
-                      <button
-                        type="button"
-                        onClick={sendTestNotification}
-                        className="shrink-0 rounded-full border border-emerald/30 bg-white px-2.5 py-1 text-[10px] font-bold text-emerald hover:bg-emerald hover:text-cream"
-                      >
-                        Test
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={updateAvailable ? applyAppUpdate : checkForAppUpdate}
-                    className="flex w-full items-center justify-between rounded-2xl border border-ink/10 bg-cream/55 px-4 py-3 font-semibold text-ink hover:border-emerald"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <RefreshCw className="size-4 text-emerald" />
-                      {updateAvailable ? "Update Available — Tap to Update" : "Check for App Updates"}
-                    </span>
-                    <ChevronRight className="size-4 text-ink/35" />
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    signOut();
-                    showToast("Signed out successfully.", { title: "Account", type: "info" });
-                  }}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 text-xs font-bold text-red-600 hover:bg-red-600 hover:text-white"
-                >
-                  <LogOut className="size-4" />
-                  Sign Out
-                </button>
-              </div>
-            )}
-          </section>
+          <MyAccountPage
+            user={user}
+            onUpdateUser={updateUser}
+            onUpdateBuyerLoc={(loc) => {
+              setBuyerLoc(loc);
+              try {
+                window.localStorage.setItem(BUYER_LOC_KEY, JSON.stringify(loc));
+              } catch {
+                // ignore storage errors
+              }
+            }}
+            wishlistCount={wishlistIds.length}
+            onOpenOrders={() => setActiveView("orders")}
+            onOpenWishlist={() => setActiveView("wishlist")}
+            onSignOut={signOut}
+            onRedirectSignIn={redirectToSignIn}
+            onBack={() => {
+              if (window.history.length > 1 && window.history.state?.kbtechView === "account") {
+                window.history.back();
+              } else {
+                setActiveView("home");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
+            onNotify={showToast}
+            returnPath={isCommunityMode ? "/community" : "/app"}
+            notificationPermission={notificationPermission}
+            notificationsEnabled={notificationsEnabled}
+            backgroundPushActive={backgroundPushActive}
+            toggleAppNotifications={toggleAppNotifications}
+            sendTestNotification={sendTestNotification}
+            updateAvailable={updateAvailable}
+            applyAppUpdate={applyAppUpdate}
+            checkForAppUpdate={checkForAppUpdate}
+          />
         ) : isCommunityMode || activeView === "wishlist" || appliedQuery ? (
           <>
             {/* ── Product Grid (Buy-Only E-Commerce Cards) ────────── */}

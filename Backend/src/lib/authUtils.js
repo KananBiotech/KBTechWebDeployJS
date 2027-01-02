@@ -85,13 +85,64 @@ export function cleanLocation(raw) {
   return location;
 }
 
+export function cleanAddress(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const address = {
+    street: String(raw.street ?? "").trim().slice(0, 180),
+    landmark: String(raw.landmark ?? "").trim().slice(0, 120),
+    area: String(raw.area ?? "").trim().slice(0, 120),
+    city: String(raw.city ?? "").trim().slice(0, 120),
+    district: String(raw.district ?? "").trim().slice(0, 120),
+    state: String(raw.state ?? "").trim().slice(0, 120),
+    pincode: String(raw.pincode ?? "").trim().slice(0, 20),
+    country: String(raw.country || "India").trim().slice(0, 80),
+  };
+  const hasAny =
+    address.street ||
+    address.landmark ||
+    address.area ||
+    address.city ||
+    address.district ||
+    address.state ||
+    address.pincode;
+  return hasAny ? address : null;
+}
+
+export function cleanAvatar(raw) {
+  if (typeof raw !== "string") return "";
+  const val = raw.trim();
+  if (!val) return "";
+  if (val.startsWith("https://") || val.startsWith("http://")) {
+    return val.slice(0, 500);
+  }
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(val)) {
+    // Cap avatar data URL at ~600 KB
+    return val.length <= 600_000 ? val : "";
+  }
+  return "";
+}
+
 export function publicUser(user) {
   const location = user?.location && typeof user.location === "object" ? cleanLocation(user.location) : null;
-  const fullName = `${user?.first_name || ""} ${user?.last_name || ""}`.trim();
+  const address = user?.address && typeof user.address === "object" ? cleanAddress(user.address) : null;
+  const firstName = String(user?.first_name ?? "").trim();
+  const lastName = String(user?.last_name ?? "").trim();
+  const fullName = `${firstName} ${lastName}`.trim();
   return {
     id: String(user?._id ?? ""),
+    first_name: firstName,
+    last_name: lastName,
     name: fullName,
     email: user?.email || "",
+    phone: String(user?.phone ?? "").trim(),
+    alt_phone: String(user?.alt_phone ?? "").trim(),
+    farm_type: String(user?.farm_type ?? "").trim(),
+    farm_name: String(user?.farm_name ?? "").trim(),
+    bio: String(user?.bio ?? "").trim(),
+    gender: String(user?.gender ?? "").trim(),
+    dob: String(user?.dob ?? "").trim(),
+    avatar: cleanAvatar(user?.avatar || ""),
+    address,
     role: user?.role || "user",
     location,
     language: normalizeLanguage(user?.language),

@@ -2,6 +2,10 @@ import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { authenticatedUser, cleanLocation, findUserById, toIsoOrNull } from "../lib/authUtils.js";
 import { sendBuySellerOrderEmail } from "../lib/emailDelivery.js";
+import {
+  analyzeSellFishImage,
+  uploadSellFishPhotoToDrive,
+} from "../lib/fishImageValidator.js";
 import { getDatabase, mongoErrorMessage } from "../lib/mongo.js";
 import {
   broadcastNewProductPush,
@@ -1394,6 +1398,78 @@ router.patch("/orders/:orderId", async (req, res) => {
     return res.json({ order: serializedUpdated });
   } catch (err) {
     return res.status(500).json({ error: mongoErrorMessage(err) });
+  }
+});
+
+// ── POST /api/community/analyze-fish-photo ───────────────────
+// Validates a live camera capture via Gemini (4-key failover).
+// Rejects non-fish images (not uploaded to Drive).
+// Stores verified real fish photos in Drive under: Sell Fish / <Fish Name> /
+router.post("/analyze-fish-photo", async (req, res) => {
+  try {
+    const user = await authenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: "Sign in required to verify fish photos." });
+    }
+
+    const image = String(req.body?.image || "").trim();
+    if (!image) {
+      return res.status(400).json({ error: "Captured fish photo is required." });
+    }
+
+    const analysis = await analyzeSellFishImage({ imageDataUrl: image });
+
+    if (!analysis.is_real_fish) {
+      return res.json({
+        valid: false,
+        ...analysis,
+        drive_upload: {
+          attempted: false,
+          uploaded: false,
+          status: "rejected_not_real_fish",
+          message: "Photo rejected — not saved to Google Drive.",
+        },
+      });
+    }
+
+    const driveUpload = await uploadSellFishPhotoToDrive({
+      imageDataUrl: image,
+      fishName: analysis.fish_name || "Unidentified Fish",
+      sellerName: user.name || user.email || "Farmer",
+    });
+
+    try {
+      const db = await getDatabase();
+      await db.collection("sell_fish_uploads").insertOne({
+        user_id: String(user._id || user.id || ""),
+        seller_name: String(user.name || "Farmer"),
+        is_real_fish: true,
+        confidence: analysis.confidence,
+        fish_name: analysis.fish_name || "",
+        category: analysis.category || "Fresh Fish",
+        reason: analysis.reason || "",
+        model_used: analysis.model_used || "",
+        key_used: analysis.key_used || "",
+        drive_status: driveUpload.status,
+        drive_folder_path: driveUpload.folder_path || "",
+        drive_file_id: driveUpload.file_id || null,
+        drive_file_url: driveUpload.file_url || null,
+        drive_folder_url: driveUpload.folder_url || null,
+        created_at: new Date(),
+      });
+    } catch (logErr) {
+      console.warn("[SellFish Upload Log] MongoDB insert failed:", logErr?.message || logErr);
+    }
+
+    return res.json({
+      valid: true,
+      ...analysis,
+      drive_upload: driveUpload,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      error: err?.message || "Could not verify photo with Gemini AI.",
+    });
   }
 });
 

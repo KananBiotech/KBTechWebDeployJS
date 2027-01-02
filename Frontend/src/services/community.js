@@ -343,6 +343,13 @@ export async function createCommunityListing(payload) {
   return data.listing;
 }
 
+export async function analyzeSellFishPhoto(imageDataUrl) {
+  return apiRequest("/api/community/analyze-fish-photo/", {
+    method: "POST",
+    body: { image: imageDataUrl },
+  });
+}
+
 export async function updateCommunityListingWithMeta(id, updates) {
   return apiRequest(`/api/community/listings/${encodeURIComponent(id)}/`, {
     method: "PATCH",
