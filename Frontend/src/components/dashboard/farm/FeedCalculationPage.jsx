@@ -3,7 +3,7 @@ import { ArrowLeft, Info } from "lucide-react";
 import { Link } from "react-router-dom";
 import { FARM_ROUTES, formatINR } from "./farmShared.js";
 
-export default function FeedCalculationPage({ weather }) {
+export default function FeedCalculationPage({ weather, onBack, backLabel = "Back" }) {
   const [fishCount, setFishCount] = useState("5000");
   const [avgWeightG, setAvgWeightG] = useState("250");
   const [feedingRatePct, setFeedingRatePct] = useState("3");
@@ -37,13 +37,24 @@ export default function FeedCalculationPage({ weather }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link
-            to={FARM_ROUTES.overview}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald transition-colors hover:text-ink"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            Back to Farm Management
-          </Link>
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald transition-colors hover:text-ink"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              {backLabel}
+            </button>
+          ) : (
+            <Link
+              to={FARM_ROUTES.overview}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald transition-colors hover:text-ink"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Back to Farm Management
+            </Link>
+          )}
           <div className="mt-2 flex items-center gap-3">
             <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-2xl border border-ink/10 bg-white p-1.5 shadow-xs">
               <img

@@ -14,7 +14,11 @@ export default function Layout() {
   const { isAppMode } = useUI();
   const [loading, setLoading] = useState(true);
   const isAuthRoute = AUTH_ROUTES.includes(pathname);
-  const isAppRoute = pathname === "/app" || pathname.startsWith("/app/");
+  const isAppRoute =
+    pathname === "/app" ||
+    pathname.startsWith("/app/") ||
+    pathname === "/community" ||
+    pathname.startsWith("/community/");
   const isDashboardRoute = DASHBOARD_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );

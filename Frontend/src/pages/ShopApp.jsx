@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BarChart3,
   Bell,
   BellOff,
+  Calculator,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -29,6 +31,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Store,
   Tag,
   Trash2,
   Truck,
@@ -43,6 +46,7 @@ import LocationPermissionModal from "../components/shop/LocationPermissionModal.
 import PullToRefresh from "../components/shop/PullToRefresh.jsx";
 import ExploreServicesSection from "../components/shop/farm/ExploreServicesSection.jsx";
 import FarmSeasonWorkspace from "../components/shop/farm/FarmSeasonWorkspace.jsx";
+import FeedCalculationPage from "../components/dashboard/farm/FeedCalculationPage.jsx";
 import FishProductPage from "../components/shop/FishProductPage.jsx";
 import KBTechAssistantPage from "../components/shop/ai/KBTechAssistantPage.jsx";
 import {
@@ -120,7 +124,6 @@ const HERO_SLIDES = [
 ];
 
 const APP_CATEGORIES = [
-  { id: "All", label: "All", icon: LayoutGrid },
   { id: "Fresh Fish", label: "Fresh Fish", image: "/fish-market-logo.png" },
   { id: "Fish Seed & Fingerlings", label: "Fingerlings", image: "/fish-management-logo.png" },
   { id: "Shrimp & Prawn", label: "Prawn", image: "/pond-health-logo.png" },
@@ -167,7 +170,8 @@ function initBuyerLocation(user) {
   return null;
 }
 
-export default function ShopApp() {
+export default function ShopApp({ mode = "app" }) {
+  const isCommunityMode = mode === "community";
   const { user, signOut } = useAuth();
   const {
     showToast,
@@ -366,6 +370,16 @@ export default function ShopApp() {
     setFarmSeasons(readFarmSeasons(user?.id));
   }, [user?.id]);
 
+  // Clear temporary trial/sample seasons whenever the user leaves Farm Management
+  useEffect(() => {
+    if (activeView === "farm-services") return;
+    setFarmSeasons((prev) =>
+      prev.some((s) => s?.isSample || String(s?.id || "").startsWith("s-demo-"))
+        ? prev.filter((s) => !s?.isSample && !String(s?.id || "").startsWith("s-demo-"))
+        : prev,
+    );
+  }, [activeView]);
+
   const handleChangeFarmSeasons = useCallback(
     (nextSeasons) => {
       setFarmSeasons(nextSeasons);
@@ -377,6 +391,11 @@ export default function ShopApp() {
   const openFarmService = useCallback((tabId = "overview") => {
     setFarmServiceTab(tabId);
     setActiveView("farm-services");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const openFeedCalculator = useCallback(() => {
+    setActiveView("feed-calculator");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -659,8 +678,8 @@ export default function ShopApp() {
   }, [listings, location.pathname, location.search, navigate, productsLoaded, showToast, user]);
 
   const redirectToSignIn = useCallback(() => {
-    navigate("/login", { state: { from: "/app" } });
-  }, [navigate]);
+    navigate("/login", { state: { from: isCommunityMode ? "/community" : "/app" } });
+  }, [isCommunityMode, navigate]);
 
   const handleUseGps = () => {
     if (!navigator.geolocation) {
@@ -954,8 +973,8 @@ export default function ShopApp() {
       {/* ── Sticky E-Commerce App Header ──────────────────────── */}
       <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
-          <button
-            type="button"
+          <Link
+            to="/"
             onClick={() => {
               setActiveView("home");
               setCategory("All");
@@ -977,7 +996,7 @@ export default function ShopApp() {
                 Fresh Fish Store
               </span>
             </span>
-          </button>
+          </Link>
 
           {/* Desktop inline search */}
           <form
@@ -1464,6 +1483,8 @@ export default function ShopApp() {
                 Explore Our Categories
               </h2>
               <div className="flex gap-4 overflow-x-auto px-1 pb-1.5 scroll-pl-1 [scrollbar-width:none] sm:gap-6 lg:justify-center [&::-webkit-scrollbar]:hidden">
+                {!isCommunityMode && (
+                  <>
                 {/* Dedicated KBTech AI Assistant Button */}
                 <button
                   type="button"
@@ -1492,7 +1513,104 @@ export default function ShopApp() {
                   <span className="text-[13px] font-bold text-[#0b7a53]">Ask AI</span>
                 </button>
 
-                {APP_CATEGORIES.map((cat) => {
+                {/* Dedicated Farmer Community Button */}
+                <Link
+                  to="/community"
+                  aria-label="Open Farmer Community"
+                  className="group flex shrink-0 flex-col items-center gap-2"
+                >
+                  <span
+                    className="grid size-[74px] place-items-center overflow-hidden rounded-full border-[3.5px] border-[#0e9f6e] bg-white p-2.5 transition-all group-hover:border-[#047857] sm:size-[86px]"
+                    style={{
+                      boxShadow:
+                        "0 0 0 2px rgba(16,185,129,0.20), inset 0 2px 5px rgba(11,122,83,0.14), 0 8px 18px -10px rgba(11,122,83,0.48)",
+                    }}
+                  >
+                    <Store
+                      className="size-7 text-[#0b7a53] transition-transform group-hover:scale-105 sm:size-8"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="max-w-[96px] text-center text-[13px] leading-tight font-bold text-ink/85 group-hover:text-[#0b7a53]">
+                    Farmer Community
+                  </span>
+                </Link>
+
+                {/* Dedicated Farm Management Button */}
+                <button
+                  type="button"
+                  onClick={() => openFarmService("overview")}
+                  aria-label="Open Farm Management"
+                  className="group flex shrink-0 flex-col items-center gap-2"
+                >
+                  <span
+                    className="grid size-[74px] place-items-center overflow-hidden rounded-full border-[3.5px] border-[#0e9f6e] bg-white p-2.5 transition-all group-hover:border-[#047857] sm:size-[86px]"
+                    style={{
+                      boxShadow:
+                        "0 0 0 2px rgba(16,185,129,0.20), inset 0 2px 5px rgba(11,122,83,0.14), 0 8px 18px -10px rgba(11,122,83,0.48)",
+                    }}
+                  >
+                    <BarChart3
+                      className="size-7 text-[#0b7a53] transition-transform group-hover:scale-105 sm:size-8"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="max-w-[96px] text-center text-[13px] leading-tight font-bold text-ink/85 group-hover:text-[#0b7a53]">
+                    Farm Management
+                  </span>
+                </button>
+
+                {/* Dedicated Feed Calculator Button */}
+                <button
+                  type="button"
+                  onClick={openFeedCalculator}
+                  aria-label="Open Feed Calculator"
+                  className="group flex shrink-0 flex-col items-center gap-2"
+                >
+                  <span
+                    className="grid size-[74px] place-items-center overflow-hidden rounded-full border-[3.5px] border-[#0e9f6e] bg-white p-2.5 transition-all group-hover:border-[#047857] sm:size-[86px]"
+                    style={{
+                      boxShadow:
+                        "0 0 0 2px rgba(16,185,129,0.20), inset 0 2px 5px rgba(11,122,83,0.14), 0 8px 18px -10px rgba(11,122,83,0.48)",
+                    }}
+                  >
+                    <Calculator
+                      className="size-7 text-[#0b7a53] transition-transform group-hover:scale-105 sm:size-8"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="max-w-[96px] text-center text-[13px] leading-tight font-bold text-ink/85 group-hover:text-[#0b7a53]">
+                    Feed Calculator
+                  </span>
+                </button>
+
+                {/* Dedicated Product Portfolio Button */}
+                <button
+                  type="button"
+                  onClick={() => handleCategorySelect("All")}
+                  aria-label="Open Product Portfolio"
+                  className="group flex shrink-0 flex-col items-center gap-2"
+                >
+                  <span
+                    className="grid size-[74px] place-items-center overflow-hidden rounded-full border-[3.5px] border-[#0e9f6e] bg-white p-2.5 transition-all group-hover:border-[#047857] sm:size-[86px]"
+                    style={{
+                      boxShadow:
+                        "0 0 0 2px rgba(16,185,129,0.20), inset 0 2px 5px rgba(11,122,83,0.14), 0 8px 18px -10px rgba(11,122,83,0.48)",
+                    }}
+                  >
+                    <Package
+                      className="size-7 text-[#0b7a53] transition-transform group-hover:scale-105 sm:size-8"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="max-w-[96px] text-center text-[13px] leading-tight font-bold text-ink/85 group-hover:text-[#0b7a53]">
+                    Product Portfolio
+                  </span>
+                </button>
+                  </>
+                )}
+
+                {isCommunityMode && APP_CATEGORIES.map((cat) => {
                   const active = category === cat.id;
                   const CatIcon = cat.icon;
                   return (
@@ -1542,39 +1660,49 @@ export default function ShopApp() {
           </section>
 
           {/* ── Explore Our Services (Farm Management Season Tracker) ── */}
-          <ExploreServicesSection
-            seasons={farmSeasons}
-            onOpenService={openFarmService}
-          />
+          {!isCommunityMode && (
+            <ExploreServicesSection
+              seasons={farmSeasons}
+              onOpenService={openFarmService}
+            />
+          )}
 
           {/* ── Edge-to-Edge 2x2 Trust Badges strip (soft green tint) ── */}
-          <section className="w-full border-b border-emerald/10 bg-[#eef8f2]">
-            <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-4 gap-y-5 px-4 py-6 sm:px-6 lg:grid-cols-4 lg:gap-6">
-              {TRUST_FEATURES.map((feat) => {
-                const Icon = feat.icon;
-                return (
-                  <div key={feat.title} className="flex items-start gap-3 sm:items-center">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#d6f0e2] text-[#0b7a53]">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold leading-tight text-ink sm:text-sm">
-                        {feat.title}
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-snug text-ink/60 sm:text-xs">
-                        {feat.subtitle}
-                      </p>
+          {isCommunityMode && (
+            <section className="w-full border-b border-emerald/10 bg-[#eef8f2]">
+              <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-4 gap-y-5 px-4 py-6 sm:px-6 lg:grid-cols-4 lg:gap-6">
+                {TRUST_FEATURES.map((feat) => {
+                  const Icon = feat.icon;
+                  return (
+                    <div key={feat.title} className="flex items-start gap-3 sm:items-center">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#d6f0e2] text-[#0b7a53]">
+                        <Icon className="size-5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold leading-tight text-ink sm:text-sm">
+                          {feat.title}
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-snug text-ink/60 sm:text-xs">
+                          {feat.subtitle}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </>
       )}
 
       {/* ── MAIN CONTENT ──────────────────────────────────────── */}
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 pt-6 pb-12 sm:px-6 sm:pt-8">
+      <main
+        className={
+          activeView === "home" && !isCommunityMode && !appliedQuery
+            ? "w-full flex-1"
+            : "mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 pt-6 pb-12 sm:px-6 sm:pt-8"
+        }
+      >
         {activeView === "product" && productPageListing ? (
           <FishProductPage
             listing={productPageListing}
@@ -1640,6 +1768,23 @@ export default function ShopApp() {
             }}
             onNotify={showToast}
           />
+        ) : activeView === "feed-calculator" ? (
+          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+            <FeedCalculationPage
+              backLabel="Back to Home"
+              onBack={() => {
+                if (
+                  window.history.length > 1 &&
+                  window.history.state?.kbtechView === "feed-calculator"
+                ) {
+                  window.history.back();
+                } else {
+                  setActiveView("home");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              }}
+            />
+          </div>
         ) : activeView === "cart" ? (
           <ShopCartView
             cart={cart}
@@ -1919,7 +2064,7 @@ export default function ShopApp() {
               </div>
             )}
           </section>
-        ) : (
+        ) : isCommunityMode || activeView === "wishlist" || appliedQuery ? (
           <>
             {/* ── Product Grid (Buy-Only E-Commerce Cards) ────────── */}
             <section ref={productsRef} className="space-y-4 scroll-mt-20">
@@ -2115,7 +2260,7 @@ export default function ShopApp() {
               )}
             </section>
           </>
-        )}
+        ) : null}
       </main>
 
       {/* ── Buyer-Only App Footer ─────────────────────────────── */}

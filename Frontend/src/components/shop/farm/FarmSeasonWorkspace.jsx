@@ -15,6 +15,7 @@ import {
   Edit3,
   Fish,
   Info,
+  Layers,
   Plus,
   Sparkles,
   Stethoscope,
@@ -22,6 +23,7 @@ import {
   TrendingDown,
   TrendingUp,
   Wallet,
+  Wheat,
   X,
 } from "lucide-react";
 import {
@@ -33,12 +35,16 @@ import {
 } from "./FarmCharts.jsx";
 import {
   AREA_UNITS,
+  computeFarmAnalytics,
   computeSeasonAnalytics,
   CORE_WATER_PARAM_KEYS,
   createDemoSeason,
   EXPENSE_CATEGORIES,
   exportSeasonCsv,
   EXTRA_WATER_PARAM_KEYS,
+  FEED_SLOTS,
+  FEED_SUBTYPES,
+  FEED_TYPES,
   formatCompactINR,
   formatINR,
   formatShortDate,
@@ -55,12 +61,19 @@ import {
 } from "./seasonStorage.js";
 
 const TABS = [
-  { id: "overview", label: "Overview & Graphs", icon: BarChart3 },
+  { id: "feed-app", label: "Feed Application", icon: Wheat },
   { id: "water-app", label: "Water Application", icon: Beaker },
   { id: "water-params", label: "Water Parameter", icon: Droplets },
   { id: "sampling", label: "Sampling Details", icon: Fish },
+  { id: "pond-overview", label: "Pond Overview", icon: Layers },
+  { id: "farm-overview", label: "Farm Overview", icon: BarChart3 },
   { id: "accounts", label: "Financial Account", icon: Wallet },
 ];
+
+function normalizeTabId(tabId) {
+  if (!tabId || tabId === "overview") return "farm-overview";
+  return TABS.some((t) => t.id === tabId) ? tabId : "farm-overview";
+}
 
 const INSIGHT_STYLES = {
   optimal: {
@@ -91,7 +104,7 @@ function emptySeasonForm() {
     pondName: "",
     species: "Rohu & Catla",
     pondAreaDecimal: "30",
-    areaUnit: "Decimal",
+    areaUnit: "Acre",
     role: "Farmer",
     stockedCount: "3000",
     initialAvgWeightG: "25",
@@ -109,9 +122,10 @@ export default function FarmSeasonWorkspace({
   onBack,
   onNotify,
 }) {
-  const [activeTab, setActiveTab] = useState(initialTab || "overview");
+  const [activeTab, setActiveTab] = useState(() => normalizeTabId(initialTab));
   const [selectedSeasonId, setSelectedSeasonId] = useState(() => seasons[0]?.id || "");
   const [waterChartMetric, setWaterChartMetric] = useState("ph");
+  const [farmMonthlyScope, setFarmMonthlyScope] = useState("season");
   const [showExtraWaterParams, setShowExtraWaterParams] = useState(false);
   const [showExtraSampling, setShowExtraSampling] = useState(false);
   const [accountFilter, setAccountFilter] = useState("all");
@@ -120,6 +134,24 @@ export default function FarmSeasonWorkspace({
   const [seasonModalOpen, setSeasonModalOpen] = useState(false);
   const [editingSeasonId, setEditingSeasonId] = useState(null);
   const [seasonForm, setSeasonForm] = useState(emptySeasonForm);
+
+  // Feed Application Form
+  const [faForm, setFaForm] = useState({
+    date: todayISO(),
+    time: FEED_SLOTS[0],
+    feedType: FEED_TYPES[0],
+    subType: FEED_SUBTYPES[FEED_TYPES[0]]?.[0] || "",
+    customSubType: "",
+    brandName: "",
+    quantityKg: "",
+    bags: "",
+    proteinPct: "",
+    cost: "",
+    appliedBy: "Farmer",
+    purpose: "",
+    notes: "",
+    syncToAccount: true,
+  });
 
   // Water Application Form (exact 7 handwritten types + Liming sub-types)
   const [waForm, setWaForm] = useState({
@@ -180,7 +212,7 @@ export default function FarmSeasonWorkspace({
   });
 
   useEffect(() => {
-    if (initialTab) setActiveTab(initialTab);
+    if (initialTab) setActiveTab(normalizeTabId(initialTab));
   }, [initialTab]);
 
   useEffect(() => {
@@ -199,6 +231,57 @@ export default function FarmSeasonWorkspace({
   );
 
   const analytics = useMemo(() => computeSeasonAnalytics(activeSeason), [activeSeason]);
+  const farmAnalytics = useMemo(() => computeFarmAnalytics(seasons), [seasons]);
+
+  const recentPondActivity = useMemo(() => {
+    if (!analytics) return [];
+    const items = [];
+    for (const f of analytics.feedApps) {
+      items.push({
+        id: `tl-fa-${f.id}`,
+        date: f.date || "",
+        kind: "Feed",
+        badgeClass: "bg-amber/20 text-amber-900",
+        title: f.brandName || f.feedType,
+        detail: `${f.feedType}${f.subType ? ` (${f.subType})` : ""} • ${Number(f.quantityKg) || 0} kg${f.time ? ` • ${f.time}` : ""}${Number(f.cost) > 0 ? ` • ${formatINR(f.cost)}` : ""}`,
+        tab: "feed-app",
+      });
+    }
+    for (const w of analytics.waterApps) {
+      items.push({
+        id: `tl-wa-${w.id}`,
+        date: w.date || "",
+        kind: "Water App",
+        badgeClass: "bg-sage text-emerald",
+        title: w.itemName || w.type,
+        detail: `${w.type}${w.subType ? ` (${w.subType})` : ""}${w.quantity ? ` • ${w.quantity} ${w.unit}` : ""}${Number(w.cost) > 0 ? ` • ${formatINR(w.cost)}` : ""}`,
+        tab: "water-app",
+      });
+    }
+    for (const p of analytics.waterParams) {
+      items.push({
+        id: `tl-wp-${p.id}`,
+        date: p.date || "",
+        kind: "Water Param",
+        badgeClass: "bg-sky-100 text-sky-700",
+        title: `pH ${p.ph || "—"} • NH₃ ${p.ammonia || "—"} • Hard. ${p.hardness || "—"}`,
+        detail: p.time || "Water check",
+        tab: "water-params",
+      });
+    }
+    for (const s of analytics.samplings) {
+      items.push({
+        id: `tl-sp-${s.id}`,
+        date: s.date || "",
+        kind: "Sampling",
+        badgeClass: "bg-ink/10 text-ink",
+        title: `ABW ${s.avgWeightG}g • SR ${s.estSurvivalPct}%`,
+        detail: `${s.healthStatus || "Healthy"}${s.remarks ? ` • ${s.remarks}` : ""}`,
+        tab: "sampling",
+      });
+    }
+    return items.sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 12);
+  }, [analytics]);
 
   const updateActiveSeason = (updater) => {
     if (!activeSeason) return;
@@ -249,7 +332,7 @@ export default function FarmSeasonWorkspace({
       pondName: activeSeason.pondName || "",
       species: activeSeason.species || "",
       pondAreaDecimal: String(activeSeason.pondAreaDecimal ?? ""),
-      areaUnit: activeSeason.areaUnit || "Decimal",
+      areaUnit: "Acre",
       role: activeSeason.role || "Farmer",
       stockedCount: String(activeSeason.stockedCount ?? ""),
       initialAvgWeightG: String(activeSeason.initialAvgWeightG ?? ""),
@@ -271,7 +354,7 @@ export default function FarmSeasonWorkspace({
       pondName: seasonForm.pondName.trim() || "Main Pond",
       species: seasonForm.species.trim() || "Mixed Fish",
       pondAreaDecimal: Number(seasonForm.pondAreaDecimal) || 0,
-      areaUnit: seasonForm.areaUnit,
+      areaUnit: "Acre",
       role: seasonForm.role,
       stockedCount: Math.max(0, Math.round(Number(seasonForm.stockedCount) || 0)),
       initialAvgWeightG: Math.max(0, Number(seasonForm.initialAvgWeightG) || 0),
@@ -288,6 +371,7 @@ export default function FarmSeasonWorkspace({
       const newSeason = {
         id: `s-${Date.now()}`,
         ...payload,
+        feedApplications: [],
         waterApplications: [],
         waterParameters: [],
         samplings: [],
@@ -295,6 +379,7 @@ export default function FarmSeasonWorkspace({
       };
       onChangeSeasons([newSeason, ...seasons]);
       setSelectedSeasonId(newSeason.id);
+      setActiveTab("farm-overview");
       onNotify?.(`Created "${cleanName}". Start logging pond & account data!`, {
         title: "New Fish Season Created",
       });
@@ -321,10 +406,99 @@ export default function FarmSeasonWorkspace({
     const demo = createDemoSeason();
     onChangeSeasons([demo, ...seasons]);
     setSelectedSeasonId(demo.id);
-    setActiveTab("overview");
+    setActiveTab("farm-overview");
     onNotify?.("Loaded sample Rohu & Catla season with real graphs & accounts!", {
       title: "Sample Season Ready",
     });
+  };
+
+  // ── Feed Application Add / Delete ──
+  const handleAddFeedApp = (e) => {
+    e.preventDefault();
+    if (!activeSeason) return;
+    const qtyNum = Math.max(0, Number(faForm.quantityKg) || 0);
+    if (qtyNum <= 0) {
+      onNotify?.("Please enter feed quantity (kg).", { title: "Missing Quantity", type: "info" });
+      return;
+    }
+    const costNum = Math.max(0, Number(faForm.cost) || 0);
+    const hasSubTypes = Boolean(FEED_SUBTYPES[faForm.feedType]?.length);
+    const resolvedSubType = !hasSubTypes
+      ? ""
+      : faForm.subType === "Others" && faForm.customSubType.trim()
+        ? `Others — ${faForm.customSubType.trim()}`
+        : faForm.subType;
+    const brandName =
+      faForm.brandName.trim() ||
+      (resolvedSubType ? `${faForm.feedType} (${resolvedSubType})` : faForm.feedType);
+    const appId = `fa-${Date.now()}`;
+    const linkedAccountId = faForm.syncToAccount && costNum > 0 ? `ac-${appId}` : null;
+
+    const newEntry = {
+      id: appId,
+      date: faForm.date || todayISO(),
+      time: faForm.time,
+      feedType: faForm.feedType,
+      subType: resolvedSubType,
+      brandName,
+      quantityKg: qtyNum,
+      bags: faForm.bags === "" ? "" : Math.max(0, Number(faForm.bags) || 0),
+      proteinPct: faForm.proteinPct === "" ? "" : Math.max(0, Number(faForm.proteinPct) || 0),
+      cost: costNum,
+      appliedBy: faForm.appliedBy,
+      purpose: faForm.purpose.trim(),
+      notes: faForm.notes.trim(),
+      linkedAccountId,
+    };
+
+    updateActiveSeason((s) => ({
+      ...s,
+      feedApplications: [...(s.feedApplications || []), newEntry],
+      accounts: linkedAccountId
+        ? [
+            ...(s.accounts || []),
+            {
+              id: linkedAccountId,
+              date: newEntry.date,
+              kind: "expense",
+              category: "Feed",
+              title: `${brandName} (${qtyNum} kg${newEntry.bags ? `, ${newEntry.bags} bags` : ""})`,
+              amount: costNum,
+              paymentMode: "Cash",
+              partyName: "",
+              notes: newEntry.purpose || "Auto-linked from Feed Application",
+            },
+          ]
+        : s.accounts || [],
+    }));
+
+    setFaForm((prev) => ({
+      ...prev,
+      customSubType: "",
+      brandName: "",
+      quantityKg: "",
+      bags: "",
+      proteinPct: "",
+      cost: "",
+      purpose: "",
+      notes: "",
+    }));
+    onNotify?.(
+      linkedAccountId
+        ? `${faForm.feedType} saved & added to Financial Account (Inputs → Feed).`
+        : `${faForm.feedType} logged.`,
+      { title: "Saved" },
+    );
+  };
+
+  const handleDeleteFeedApp = (entry) => {
+    updateActiveSeason((s) => ({
+      ...s,
+      feedApplications: (s.feedApplications || []).filter((x) => x.id !== entry.id),
+      accounts: entry.linkedAccountId
+        ? (s.accounts || []).filter((a) => a.id !== entry.linkedAccountId)
+        : s.accounts || [],
+    }));
   };
 
   // ── Water Application Add / Delete ──
@@ -860,264 +1034,380 @@ export default function FarmSeasonWorkspace({
             })}
           </div>
 
-          {/* ══════════════════ TAB 1: OVERVIEW & GRAPHS ══════════════════ */}
-          {activeTab === "overview" && (
-            <div className="space-y-5">
-              {/* 4-Column Season Sheet Snapshot (mirrors the handwritten notebook layout!) */}
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("water-app")}
-                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
-                >
-                  <p className="text-[11px] font-bold text-emerald uppercase">
-                    1. Water Application
+          {/* ══════════════════ TAB 1: FEED APPLICATION ══════════════════ */}
+          {activeTab === "feed-app" && (
+            <div className="grid gap-5 lg:grid-cols-12">
+              <form
+                onSubmit={handleAddFeedApp}
+                className="space-y-3.5 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs lg:col-span-5"
+              >
+                <div>
+                  <h2 className="text-base font-bold text-ink">Feed Application</h2>
+                  <p className="text-xs text-ink/55">
+                    Log daily or batch pond feeding, quantity (kg), bags, protein %, and cost.
                   </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {analytics.waterApps.length} logs
-                    <span className="ml-1.5 text-xs font-bold text-ink/55">
-                      ({formatINR(analytics.waterAppTotalCost)})
-                    </span>
-                  </p>
-                  <p className="mt-1 text-[11px] text-ink/55">
-                    Liming, Salt + KMnO₄, Probiotic, Minerals, Sanitizer, Zeolite + Gas, Fertilization
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("water-params")}
-                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
-                >
-                  <p className="text-[11px] font-bold text-emerald uppercase">
-                    2. Water Parameter
-                  </p>
-                  <p className="mt-1 text-sm font-extrabold text-ink">
-                    {analytics.latestWater
-                      ? `pH ${analytics.latestWater.ph || "—"} • NH₃ ${analytics.latestWater.ammonia || "—"} • Hard. ${analytics.latestWater.hardness || "—"}`
-                      : "No readings yet"}
-                  </p>
-                  <p className="mt-1 text-[11px] text-ink/55">
-                    pH, Ammonia, Hardness (+ optional DO, Temp, Secchi)
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("sampling")}
-                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
-                >
-                  <p className="text-[11px] font-bold text-emerald uppercase">
-                    3. Sampling Details
-                  </p>
-                  <p className="mt-1 text-sm font-extrabold text-ink">
-                    ABW {analytics.currentAvgWeightG.toFixed(0)}g • SR{" "}
-                    {analytics.currentSurvivalPct.toFixed(0)}%
-                  </p>
-                  <p className="mt-1 text-[11px] text-ink/55">
-                    Est. Biomass {analytics.estCurrentBiomassKg.toFixed(0)} kg • Gain +
-                    {analytics.totalWeightGainG.toFixed(0)}g total
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("accounts")}
-                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
-                >
-                  <p className="text-[11px] font-bold text-emerald uppercase">
-                    4. Financial Account
-                  </p>
-                  <p
-                    className={`mt-1 text-lg font-extrabold ${
-                      analytics.isProfit ? "text-emerald" : "text-red-600"
-                    }`}
-                  >
-                    {analytics.isProfit ? "+" : ""}
-                    {formatINR(analytics.netProfitLoss)}
-                  </p>
-                  <p className="mt-1 text-[11px] text-ink/55">
-                    Inputs {formatCompactINR(analytics.totalInvestment)} vs Sales{" "}
-                    {formatCompactINR(analytics.totalRevenue)}
-                  </p>
-                </button>
-              </div>
-
-              {/* Financial Snapshot + Insights */}
-              <div className="grid gap-5 lg:grid-cols-12">
-                <div className="space-y-4 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs lg:col-span-5">
-                  <h2 className="text-base font-bold text-ink">
-                    Financial Account (Inputs vs Sales)
-                  </h2>
-                  <ProfitLossGauge
-                    investment={analytics.totalInvestment}
-                    revenue={analytics.totalRevenue}
-                    net={analytics.netProfitLoss}
-                    roiPct={analytics.roiPct}
-                  />
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
-                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
-                      <p className="text-[10px] font-semibold text-ink/55">Break-even Price</p>
-                      <p className="mt-0.5 text-sm font-extrabold text-ink">
-                        {analytics.breakEvenPricePerKg
-                          ? `${formatINR(analytics.breakEvenPricePerKg)}/kg`
-                          : "—"}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
-                      <p className="text-[10px] font-semibold text-ink/55">Avg Sale Price</p>
-                      <p className="mt-0.5 text-sm font-extrabold text-emerald">
-                        {analytics.avgSalePricePerKg
-                          ? `${formatINR(analytics.avgSalePricePerKg)}/kg`
-                          : "—"}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
-                      <p className="text-[10px] font-semibold text-ink/55">Harvested Weight</p>
-                      <p className="mt-0.5 text-sm font-extrabold text-ink">
-                        {analytics.totalHarvestedKg.toFixed(0)} kg
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
-                      <p className="text-[10px] font-semibold text-ink/55">Water App Spend</p>
-                      <p className="mt-0.5 text-sm font-extrabold text-ink">
-                        {formatINR(analytics.waterAppTotalCost)}
-                      </p>
-                    </div>
-                  </div>
                 </div>
 
-                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs lg:col-span-7">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-                      <Activity className="size-4 text-emerald" aria-hidden="true" />
-                      Real Season Analysis &amp; Insights
-                    </h2>
-                    <span className="rounded-full bg-sage px-2.5 py-0.5 text-[10px] font-bold text-emerald">
-                      Live Auto-Check
-                    </span>
-                  </div>
-                  <div className="space-y-2.5">
-                    {analytics.insights.map((ins, i) => {
-                      const st = INSIGHT_STYLES[ins.level] || INSIGHT_STYLES.info;
-                      const InsIcon = st.icon;
-                      return (
-                        <div
-                          key={i}
-                          className={`flex items-start gap-2.5 rounded-2xl border p-3.5 ${st.wrap}`}
-                        >
-                          <InsIcon
-                            className={`mt-0.5 size-4 shrink-0 ${st.iconColor}`}
-                            aria-hidden="true"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-ink">{ins.title}</p>
-                            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65">
-                              {ins.body}
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Financial Charts */}
-              <div className="grid gap-5 lg:grid-cols-2">
-                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
-                  <h2 className="text-base font-bold text-ink">Monthly Inputs vs Sales</h2>
-                  <DualBarChart data={analytics.monthlyFinanceSeries} />
-                </div>
-
-                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
-                  <h2 className="text-base font-bold text-ink">
-                    Cumulative Inputs vs Sales &amp; Net P/L
-                  </h2>
-                  <LineAreaChart
-                    data={analytics.cashflowSeries}
-                    yFormatter={(v) => formatCompactINR(v)}
-                    series={[
-                      { key: "investment", label: "Inputs", color: "#dc2626" },
-                      { key: "revenue", label: "Sales", color: "#0b7a53" },
-                      { key: "net", label: "Net P/L", color: "#0284c7", noArea: true },
-                    ]}
-                    emptyText="Add Inputs and Sales entries in Financial Account to plot cashflow."
-                  />
-                </div>
-              </div>
-
-              {/* Donut + Growth Curve */}
-              <div className="grid gap-5 lg:grid-cols-2">
-                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
-                  <h2 className="text-base font-bold text-ink">Inputs Breakdown by Category</h2>
-                  <DonutBreakdownChart
-                    items={analytics.expenseByCategory}
-                    total={analytics.totalInvestment}
-                  />
-                </div>
-
-                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
-                  <h2 className="text-base font-bold text-ink">Sampling — ABW (gm) Growth Curve</h2>
-                  <LineAreaChart
-                    data={analytics.samplingSeries}
-                    yFormatter={(v) => `${Math.round(v)}g`}
-                    series={[{ key: "avgWeightG", label: "ABW (gm)", color: "#0b7a53" }]}
-                    emptyText="Add sampling records to plot the ABW (gm) growth curve."
-                  />
-                </div>
-              </div>
-
-              {/* Water Parameter Trend Graph (pH, Ammonia, Hardness first!) */}
-              <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-base font-bold text-ink">Water Parameter Trend Plot</h2>
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-ink/70">1–4 Feed Type</span>
                   <div className="flex flex-wrap gap-1.5">
-                    {["ph", "ammonia", "hardness", "dissolvedOxygen", "tempC"].map((key) => {
-                      const m = WATER_PARAM_META[key];
-                      const active = waterChartMetric === key;
+                    {FEED_TYPES.map((type, idx) => {
+                      const active = faForm.feedType === type;
                       return (
                         <button
-                          key={key}
+                          key={type}
                           type="button"
-                          onClick={() => setWaterChartMetric(key)}
-                          className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                          onClick={() =>
+                            setFaForm((p) => ({
+                              ...p,
+                              feedType: type,
+                              subType: FEED_SUBTYPES[type]?.[0] || "",
+                              customSubType: "",
+                            }))
+                          }
+                          className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
                             active
-                              ? "bg-ink text-mint"
-                              : "border border-ink/12 bg-cream text-ink/70 hover:border-emerald"
+                              ? "bg-ink text-mint shadow-xs"
+                              : "border border-ink/12 bg-cream text-ink/75 hover:border-emerald"
                           }`}
                         >
-                          {m.short}
+                          {idx + 1}. {type}
                         </button>
                       );
                     })}
                   </div>
                 </div>
-                <LineAreaChart
-                  data={waterChartData}
-                  yFormatter={(v) =>
-                    `${Number(v).toFixed(
-                      waterMetricMeta.key === "ammonia"
-                        ? 2
-                        : waterMetricMeta.key === "hardness"
-                          ? 0
-                          : 1,
-                    )}${waterMetricMeta.unit ? ` ${waterMetricMeta.unit}` : ""}`
-                  }
-                  targetBand={{
-                    min: waterMetricMeta.optMin,
-                    max: waterMetricMeta.optMax,
-                    label: `Ideal ${waterMetricMeta.optMin}–${waterMetricMeta.optMax}${waterMetricMeta.unit ? ` ${waterMetricMeta.unit}` : ""}`,
-                  }}
-                  series={[
-                    {
-                      key: "val",
-                      label: waterMetricMeta.label,
-                      color: waterMetricMeta.color,
-                    },
-                  ]}
-                  emptyText="Add pH, Ammonia & Hardness readings to see the trend plot."
-                />
+
+                {/* Sub-options for Farm made feed, Floating Feed, and Supplement Feed */}
+                {FEED_SUBTYPES[faForm.feedType]?.length > 0 && (
+                  <div className="space-y-2 rounded-2xl border border-emerald/25 bg-sage/55 p-3">
+                    <span className="block text-[11px] font-bold text-emerald">
+                      {faForm.feedType === "Floating Feed"
+                        ? "Floating Feed Size (Choose Pellet)"
+                        : `${faForm.feedType} Option (Choose Item)`}
+                    </span>
+                    <div
+                      className={`grid gap-1.5 ${
+                        faForm.feedType === "Floating Feed"
+                          ? "grid-cols-2 sm:grid-cols-4"
+                          : faForm.feedType === "Farm made feed"
+                            ? "grid-cols-1 sm:grid-cols-2"
+                            : "grid-cols-2 sm:grid-cols-3"
+                      }`}
+                    >
+                      {FEED_SUBTYPES[faForm.feedType].map((sub) => {
+                        const active = faForm.subType === sub;
+                        return (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() =>
+                              setFaForm((p) => ({
+                                ...p,
+                                subType: sub,
+                                customSubType: sub === "Others" ? p.customSubType : "",
+                              }))
+                            }
+                            className={`rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors ${
+                              active
+                                ? "border-emerald bg-emerald text-white"
+                                : "border-emerald/25 bg-white text-ink hover:border-emerald"
+                            }`}
+                          >
+                            {sub}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {faForm.subType === "Others" && (
+                      <input
+                        type="text"
+                        placeholder={`Specify other ${faForm.feedType.toLowerCase()}...`}
+                        value={faForm.customSubType}
+                        onChange={(e) =>
+                          setFaForm((p) => ({ ...p, customSubType: e.target.value }))
+                        }
+                        className="h-9 w-full rounded-xl border border-emerald/30 bg-white px-3 text-xs outline-none focus:border-emerald"
+                      />
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-ink/70">Date</span>
+                    <input
+                      type="date"
+                      value={faForm.date}
+                      onChange={(e) => setFaForm((p) => ({ ...p, date: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                    />
+                  </label>
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-ink/70">Feeding Time</span>
+                    <select
+                      value={faForm.time}
+                      onChange={(e) => setFaForm((p) => ({ ...p, time: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                    >
+                      {FEED_SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block text-xs">
+                  <span className="mb-1 block font-semibold text-ink/70">Brand / Feed Name</span>
+                  <input
+                    type="text"
+                    placeholder="e.g. AgroFeed Floating Feed"
+                    value={faForm.brandName}
+                    onChange={(e) => setFaForm((p) => ({ ...p, brandName: e.target.value }))}
+                    className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                  />
+                </label>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-ink/70">Quantity (kg) *</span>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      placeholder="e.g. 50"
+                      value={faForm.quantityKg}
+                      onChange={(e) => setFaForm((p) => ({ ...p, quantityKg: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                    />
+                  </label>
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-ink/70">Bags</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="Optional"
+                      value={faForm.bags}
+                      onChange={(e) => setFaForm((p) => ({ ...p, bags: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                    />
+                  </label>
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-ink/70">Protein %</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      placeholder="e.g. 26"
+                      value={faForm.proteinPct}
+                      onChange={(e) => setFaForm((p) => ({ ...p, proteinPct: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-ink/70">Total Cost (₹)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="e.g. 2400"
+                      value={faForm.cost}
+                      onChange={(e) => setFaForm((p) => ({ ...p, cost: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                    />
+                  </label>
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-ink/70">Applied By</span>
+                    <select
+                      value={faForm.appliedBy}
+                      onChange={(e) => setFaForm((p) => ({ ...p, appliedBy: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                    >
+                      {SEASON_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block text-xs">
+                  <span className="mb-1 block font-semibold text-ink/70">Purpose / Ration Goal</span>
+                  <input
+                    type="text"
+                    placeholder="e.g. Mid-stage biomass growth"
+                    value={faForm.purpose}
+                    onChange={(e) => setFaForm((p) => ({ ...p, purpose: e.target.value }))}
+                    className="h-10 w-full rounded-xl border border-ink/15 bg-cream/40 px-3 text-xs outline-none focus:border-emerald"
+                  />
+                </label>
+
+                <label className="block text-xs">
+                  <span className="mb-1 block font-semibold text-ink/70">Notes</span>
+                  <textarea
+                    rows={2}
+                    placeholder="Feeding response, tray leftover, weather note..."
+                    value={faForm.notes}
+                    onChange={(e) => setFaForm((p) => ({ ...p, notes: e.target.value }))}
+                    className="w-full rounded-xl border border-ink/15 bg-cream/40 px-3 py-2 text-xs outline-none focus:border-emerald"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald/20 bg-sage/55 px-3 py-2 text-[11px] font-semibold text-ink">
+                  <input
+                    type="checkbox"
+                    checked={faForm.syncToAccount}
+                    onChange={(e) =>
+                      setFaForm((p) => ({ ...p, syncToAccount: e.target.checked }))
+                    }
+                    className="size-3.5 accent-emerald"
+                  />
+                  Auto-add cost to Financial Account (Inputs → Feed)
+                </label>
+
+                <button
+                  type="submit"
+                  className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-ink text-xs font-bold text-mint hover:bg-emerald hover:text-cream"
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  Save {faForm.feedType}
+                </button>
+              </form>
+
+              <div className="space-y-4 lg:col-span-7">
+                {/* Summary KPIs + breakdown by feed type */}
+                <div className="rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-ink">
+                      Feed Application Summary ({analytics.feedApps.length} logs)
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-extrabold text-ink">
+                        {analytics.feedAppTotalKg.toFixed(0)} kg
+                      </span>
+                      <span className="rounded-full bg-sage px-2.5 py-0.5 text-xs font-extrabold text-emerald">
+                        {formatINR(analytics.feedAppTotalCost)}
+                      </span>
+                      {analytics.feedAppAvgCostPerKg > 0 && (
+                        <span className="rounded-full bg-amber/20 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                          {formatINR(analytics.feedAppAvgCostPerKg)}/kg
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                    {analytics.feedAppByType.map((item, idx) => (
+                      <div
+                        key={item.type}
+                        className={`rounded-xl border p-2.5 ${
+                          item.count > 0
+                            ? "border-emerald/25 bg-sage/55"
+                            : "border-ink/8 bg-cream/40"
+                        }`}
+                      >
+                        <p className="truncate text-[10px] font-bold text-ink/70">
+                          {idx + 1}. {item.type}
+                        </p>
+                        <p className="mt-0.5 text-sm font-extrabold text-ink">
+                          {item.kg.toFixed(0)} kg
+                        </p>
+                        <p className="text-[10px] text-ink/55">
+                          {formatINR(item.cost)} · {item.count} log(s)
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Feed Quantity Trend */}
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <h3 className="text-sm font-bold text-ink">Feed Quantity Trend (kg)</h3>
+                  <LineAreaChart
+                    data={analytics.feedAppSeries}
+                    yFormatter={(v) => `${Math.round(v)} kg`}
+                    series={[{ key: "kg", label: "Feed (kg)", color: "#d97706" }]}
+                    emptyText="Log feed applications to plot feeding volume over the season."
+                  />
+                </div>
+
+                {/* Feed Application History */}
+                <div className="space-y-2.5 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <h3 className="text-sm font-bold text-ink">
+                    Feeding History ({analytics.feedApps.length})
+                  </h3>
+                  {analytics.feedApps.length === 0 ? (
+                    <p className="py-10 text-center text-xs text-ink/50">
+                      No feed applications logged yet for this season.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {[...analytics.feedApps].reverse().map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-start justify-between gap-3 rounded-2xl border border-ink/8 bg-cream/50 p-3.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-bold text-ink">
+                                {entry.brandName || entry.feedType}
+                              </span>
+                              <span className="rounded-full bg-amber/20 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                {entry.feedType}
+                                {entry.subType ? ` · ${entry.subType}` : ""}
+                              </span>
+                              <span className="rounded-full bg-sage px-2 py-0.5 text-[10px] font-bold text-emerald">
+                                {Number(entry.quantityKg) || 0} kg
+                              </span>
+                              {entry.bags ? (
+                                <span className="rounded-full bg-ink/8 px-2 py-0.5 text-[10px] font-semibold text-ink/70">
+                                  {entry.bags} bags
+                                </span>
+                              ) : null}
+                              {entry.proteinPct ? (
+                                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                                  {entry.proteinPct}% CP
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="mt-1 text-[11px] text-ink/60">
+                              {formatShortDate(entry.date)}
+                              {entry.time ? ` • ${entry.time}` : ""}
+                              {entry.appliedBy ? ` • ${entry.appliedBy}` : ""}
+                              {entry.purpose ? ` • ${entry.purpose}` : ""}
+                            </p>
+                            {entry.notes && (
+                              <p className="mt-1 text-[11px] text-ink/50 italic">{entry.notes}</p>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {Number(entry.cost) > 0 && (
+                              <span className="text-xs font-extrabold text-red-600">
+                                {formatINR(entry.cost)}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              aria-label="Delete feed application"
+                              onClick={() => handleDeleteFeedApp(entry)}
+                              className="grid size-7 place-items-center rounded-lg text-ink/40 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1999,7 +2289,672 @@ export default function FarmSeasonWorkspace({
             </div>
           )}
 
-          {/* ══════════════════ TAB 5: FINANCIAL ACCOUNT (INPUTS VS SALES) ══════════════════ */}
+          {/* ══════════════════ TAB 5: POND OVERVIEW ══════════════════ */}
+          {activeTab === "pond-overview" && (
+            <div className="space-y-5">
+              {/* Pond Profile Card */}
+              <div className="rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-bold tracking-wider text-emerald uppercase">
+                      Pond Profile • Active Season
+                    </p>
+                    <h2 className="mt-0.5 text-lg font-extrabold text-ink sm:text-xl">
+                      {activeSeason.pondName}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink/60">
+                      {activeSeason.name} • {activeSeason.species}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-sage px-3 py-1 text-xs font-bold text-emerald">
+                      {activeSeason.pondAreaDecimal} {activeSeason.areaUnit}
+                    </span>
+                    <span className="rounded-full bg-ink/8 px-3 py-1 text-xs font-bold text-ink/75">
+                      {analytics.seasonDaysElapsed} days elapsed
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="rounded-2xl border border-ink/8 bg-cream/60 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Stocked Fish</p>
+                    <p className="mt-0.5 text-sm font-extrabold text-ink">
+                      {analytics.stockedCount.toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/8 bg-cream/60 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Est. Alive</p>
+                    <p className="mt-0.5 text-sm font-extrabold text-emerald">
+                      {Math.round(analytics.estimatedFishAlive).toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/8 bg-cream/60 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Initial ABW</p>
+                    <p className="mt-0.5 text-sm font-extrabold text-ink">
+                      {analytics.initialAvgWeightG.toFixed(0)} g
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/8 bg-cream/60 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Current ABW</p>
+                    <p className="mt-0.5 text-sm font-extrabold text-ink">
+                      {analytics.currentAvgWeightG.toFixed(0)} g
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/8 bg-cream/60 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Est. Biomass</p>
+                    <p className="mt-0.5 text-sm font-extrabold text-ink">
+                      {analytics.estCurrentBiomassKg.toFixed(0)} kg
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/8 bg-cream/60 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Survival / FCR</p>
+                    <p className="mt-0.5 text-sm font-extrabold text-ink">
+                      {analytics.currentSurvivalPct.toFixed(0)}%
+                      {analytics.fcr ? (
+                        <span className="ml-1 text-emerald">· {analytics.fcr.toFixed(2)}</span>
+                      ) : null}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Operational Quick-Jump Cards */}
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("feed-app")}
+                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
+                >
+                  <p className="text-[11px] font-bold text-amber-700 uppercase">
+                    Feed Application
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {analytics.feedAppTotalKg.toFixed(0)} kg
+                    <span className="ml-1.5 text-xs font-bold text-ink/55">
+                      ({analytics.feedApps.length} logs)
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[11px] text-ink/55">
+                    Spend {formatINR(analytics.feedAppTotalCost)}
+                    {analytics.feedAppAvgCostPerKg > 0
+                      ? ` • ${formatINR(analytics.feedAppAvgCostPerKg)}/kg`
+                      : ""}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("water-app")}
+                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
+                >
+                  <p className="text-[11px] font-bold text-emerald uppercase">
+                    Water Application
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {analytics.waterApps.length} logs
+                    <span className="ml-1.5 text-xs font-bold text-ink/55">
+                      ({formatINR(analytics.waterAppTotalCost)})
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[11px] text-ink/55">
+                    Liming, Salt + KMnO₄, Probiotic, Minerals &amp; more
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("water-params")}
+                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
+                >
+                  <p className="text-[11px] font-bold text-sky-700 uppercase">
+                    Water Parameter
+                  </p>
+                  <p className="mt-1 text-sm font-extrabold text-ink">
+                    {analytics.latestWater
+                      ? `pH ${analytics.latestWater.ph || "—"} • NH₃ ${analytics.latestWater.ammonia || "—"} • Hard. ${analytics.latestWater.hardness || "—"}`
+                      : "No readings yet"}
+                  </p>
+                  <p className="mt-1 text-[11px] text-ink/55">
+                    Water Score:{" "}
+                    {analytics.waterHealthScore != null
+                      ? `${analytics.waterHealthScore}/100`
+                      : "No data"}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("sampling")}
+                  className="rounded-2xl border border-ink/10 bg-paper p-4 text-left transition-colors hover:border-emerald"
+                >
+                  <p className="text-[11px] font-bold text-emerald uppercase">
+                    Sampling Details
+                  </p>
+                  <p className="mt-1 text-sm font-extrabold text-ink">
+                    ABW {analytics.currentAvgWeightG.toFixed(0)}g • SR{" "}
+                    {analytics.currentSurvivalPct.toFixed(0)}%
+                  </p>
+                  <p className="mt-1 text-[11px] text-ink/55">
+                    Gain +{analytics.totalWeightGainG.toFixed(0)}g total •{" "}
+                    {analytics.samplings.length} checks
+                  </p>
+                </button>
+              </div>
+
+              {/* Latest Pond Water Health Bars + Recent Activity Timeline */}
+              <div className="grid gap-5 lg:grid-cols-12">
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs lg:col-span-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-bold text-ink">Latest Pond Water Status</h3>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        analytics.waterHealthScore == null
+                          ? "bg-ink/8 text-ink/60"
+                          : analytics.waterHealthScore >= 80
+                            ? "bg-sage text-emerald"
+                            : analytics.waterHealthScore >= 55
+                              ? "bg-amber/20 text-amber-900"
+                              : "bg-red-100 text-red-700"
+                      }`}
+                    >
+                      {analytics.waterHealthScore != null
+                        ? `${analytics.waterHealthScore}/100`
+                        : "Pending"}
+                    </span>
+                  </div>
+                  {analytics.latestWater ? (
+                    <div className="space-y-3">
+                      {["ph", "ammonia", "hardness", "dissolvedOxygen", "tempC"]
+                        .filter(
+                          (k) =>
+                            analytics.latestWater[k] !== "" &&
+                            analytics.latestWater[k] != null,
+                        )
+                        .map((k) => {
+                          const m = WATER_PARAM_META[k];
+                          const check = analytics.waterChecks?.[k];
+                          return (
+                            <WaterParamBar
+                              key={m.key}
+                              label={m.label}
+                              value={analytics.latestWater[m.key]}
+                              unit={m.unit}
+                              optMin={m.optMin}
+                              optMax={m.optMax}
+                              chartMin={m.chartMin}
+                              chartMax={m.chartMax}
+                              level={check?.level || "optimal"}
+                            />
+                          );
+                        })}
+                    </div>
+                  ) : (
+                    <p className="py-10 text-center text-xs text-ink/50">
+                      Add pH, Ammonia &amp; Hardness readings in Water Parameter to monitor pond status.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs lg:col-span-7">
+                  <h3 className="text-base font-bold text-ink">Recent Pond Activity</h3>
+                  {recentPondActivity.length === 0 ? (
+                    <p className="py-10 text-center text-xs text-ink/50">
+                      No pond logs recorded yet. Start from Feed Application, Water Application, Water Parameter, or Sampling Details.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {recentPondActivity.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setActiveTab(item.tab)}
+                          className="flex w-full items-start justify-between gap-3 rounded-2xl border border-ink/8 bg-cream/45 px-3.5 py-2.5 text-left transition-colors hover:border-emerald"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${item.badgeClass}`}
+                              >
+                                {item.kind}
+                              </span>
+                              <span className="truncate text-xs font-bold text-ink">
+                                {item.title}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-ink/60">
+                              {item.detail}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-[11px] font-semibold text-ink/50">
+                            {formatShortDate(item.date)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Pond Growth + Feed Charts */}
+              <div className="grid gap-5 lg:grid-cols-2">
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <h3 className="text-base font-bold text-ink">Pond ABW (gm) Growth Curve</h3>
+                  <LineAreaChart
+                    data={analytics.samplingSeries}
+                    yFormatter={(v) => `${Math.round(v)}g`}
+                    series={[{ key: "avgWeightG", label: "ABW (gm)", color: "#0b7a53" }]}
+                    emptyText="Add sampling records to plot the pond ABW growth curve."
+                  />
+                </div>
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <h3 className="text-base font-bold text-ink">Pond Feed Application (kg)</h3>
+                  <LineAreaChart
+                    data={analytics.feedAppSeries}
+                    yFormatter={(v) => `${Math.round(v)} kg`}
+                    series={[{ key: "kg", label: "Feed (kg)", color: "#d97706" }]}
+                    emptyText="Add feed logs to plot pond feeding trend."
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ══════════════════ TAB 6: FARM OVERVIEW ══════════════════ */}
+          {activeTab === "farm-overview" && (
+            <div className="space-y-5">
+              {/* Farm-Wide Summary Across All Ponds / Seasons */}
+              <div className="rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] font-bold tracking-wider text-emerald uppercase">
+                      All Ponds &amp; Seasons Combined
+                    </p>
+                    <h2 className="text-base font-extrabold text-ink sm:text-lg">
+                      Farm-Wide Performance Summary
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                    <span className="rounded-full bg-sage px-2.5 py-1 text-emerald">
+                      {farmAnalytics.activeSeasons} Active
+                    </span>
+                    <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-700">
+                      {farmAnalytics.harvestedSeasons} Harvested
+                    </span>
+                    <span className="rounded-full bg-amber/20 px-2.5 py-1 text-amber-900">
+                      {farmAnalytics.planningSeasons} Planning
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="rounded-2xl border border-red-200/70 bg-red-50/70 p-3">
+                    <p className="text-[10px] font-semibold text-red-700/80">Farm Inputs</p>
+                    <p className="mt-0.5 text-base font-extrabold text-red-700">
+                      {formatCompactINR(farmAnalytics.totalInvestment)}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-emerald/25 bg-sage/65 p-3">
+                    <p className="text-[10px] font-semibold text-emerald">Farm Sales</p>
+                    <p className="mt-0.5 text-base font-extrabold text-emerald">
+                      {formatCompactINR(farmAnalytics.totalRevenue)}
+                    </p>
+                  </div>
+                  <div
+                    className={`rounded-2xl border p-3 ${
+                      farmAnalytics.isProfit
+                        ? "border-emerald/30 bg-ink text-mint"
+                        : "border-red-300 bg-red-600 text-white"
+                    }`}
+                  >
+                    <p
+                      className={`text-[10px] font-semibold ${
+                        farmAnalytics.isProfit ? "text-cream/70" : "text-white/80"
+                      }`}
+                    >
+                      Farm Net P/L
+                    </p>
+                    <p className="mt-0.5 text-base font-extrabold">
+                      {farmAnalytics.isProfit ? "+" : ""}
+                      {formatCompactINR(farmAnalytics.netProfitLoss)}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/10 bg-cream/65 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Farm ROI %</p>
+                    <p
+                      className={`mt-0.5 text-base font-extrabold ${
+                        farmAnalytics.isProfit ? "text-emerald" : "text-red-600"
+                      }`}
+                    >
+                      {farmAnalytics.roiPct >= 0 ? "+" : ""}
+                      {farmAnalytics.roiPct.toFixed(1)}%
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/10 bg-cream/65 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Total Feed Logged</p>
+                    <p className="mt-0.5 text-base font-extrabold text-ink">
+                      {farmAnalytics.totalFeedKg.toFixed(0)} kg
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-ink/10 bg-cream/65 p-3">
+                    <p className="text-[10px] font-semibold text-ink/55">Avg Score / FCR</p>
+                    <p className="mt-0.5 text-base font-extrabold text-ink">
+                      {farmAnalytics.avgWaterScore != null
+                        ? `${farmAnalytics.avgWaterScore}/100`
+                        : "—"}
+                      {farmAnalytics.avgFcr != null ? (
+                        <span className="ml-1 text-[11px] font-bold text-emerald">
+                          · {farmAnalytics.avgFcr.toFixed(2)}
+                        </span>
+                      ) : null}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Ponds / Seasons Comparison Table */}
+              <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                <h3 className="text-base font-bold text-ink">
+                  All Ponds &amp; Seasons ({farmAnalytics.totalSeasons})
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-ink/10 text-[10px] font-bold tracking-wider text-ink/50 uppercase">
+                        <th className="py-2 pr-3">Pond / Season</th>
+                        <th className="px-2 py-2">Area</th>
+                        <th className="px-2 py-2">Status</th>
+                        <th className="px-2 py-2 text-right">Inputs</th>
+                        <th className="px-2 py-2 text-right">Sales</th>
+                        <th className="px-2 py-2 text-right">Net P/L</th>
+                        <th className="px-2 py-2 text-right">ROI</th>
+                        <th className="px-2 py-2 text-right">Biomass</th>
+                        <th className="py-2 pl-2 text-right">Water</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-ink/8">
+                      {farmAnalytics.seasonSummaries.map(({ season, analytics: sAn }) => {
+                        const isSelected = season.id === activeSeason.id;
+                        return (
+                          <tr
+                            key={season.id}
+                            onClick={() => setSelectedSeasonId(season.id)}
+                            className={`cursor-pointer transition-colors ${
+                              isSelected ? "bg-sage/45" : "hover:bg-cream/60"
+                            }`}
+                          >
+                            <td className="py-2.5 pr-3">
+                              <p className="font-bold text-ink">{season.pondName}</p>
+                              <p className="text-[11px] text-ink/55">{season.name}</p>
+                            </td>
+                            <td className="px-2 py-2.5 text-ink/70">
+                              {season.pondAreaDecimal} {season.areaUnit}
+                            </td>
+                            <td className="px-2 py-2.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  season.status === "Active"
+                                    ? "bg-emerald/15 text-emerald"
+                                    : season.status === "Harvested"
+                                      ? "bg-sky-100 text-sky-700"
+                                      : "bg-amber/20 text-amber-900"
+                                }`}
+                              >
+                                {season.status}
+                              </span>
+                            </td>
+                            <td className="px-2 py-2.5 text-right font-semibold text-red-700">
+                              {formatCompactINR(sAn.totalInvestment)}
+                            </td>
+                            <td className="px-2 py-2.5 text-right font-semibold text-emerald">
+                              {formatCompactINR(sAn.totalRevenue)}
+                            </td>
+                            <td
+                              className={`px-2 py-2.5 text-right font-bold ${
+                                sAn.isProfit ? "text-emerald" : "text-red-600"
+                              }`}
+                            >
+                              {sAn.isProfit ? "+" : ""}
+                              {formatCompactINR(sAn.netProfitLoss)}
+                            </td>
+                            <td
+                              className={`px-2 py-2.5 text-right font-bold ${
+                                sAn.isProfit ? "text-emerald" : "text-red-600"
+                              }`}
+                            >
+                              {sAn.roiPct >= 0 ? "+" : ""}
+                              {sAn.roiPct.toFixed(1)}%
+                            </td>
+                            <td className="px-2 py-2.5 text-right font-semibold text-ink">
+                              {sAn.estCurrentBiomassKg.toFixed(0)} kg
+                            </td>
+                            <td className="py-2.5 pl-2 text-right font-semibold text-emerald">
+                              {sAn.waterHealthScore != null
+                                ? `${sAn.waterHealthScore}/100`
+                                : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Financial Snapshot + Insights */}
+              <div className="grid gap-5 lg:grid-cols-12">
+                <div className="space-y-4 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs lg:col-span-5">
+                  <h2 className="text-base font-bold text-ink">
+                    Financial Account (Inputs vs Sales)
+                  </h2>
+                  <ProfitLossGauge
+                    investment={analytics.totalInvestment}
+                    revenue={analytics.totalRevenue}
+                    net={analytics.netProfitLoss}
+                    roiPct={analytics.roiPct}
+                  />
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
+                      <p className="text-[10px] font-semibold text-ink/55">Break-even Price</p>
+                      <p className="mt-0.5 text-sm font-extrabold text-ink">
+                        {analytics.breakEvenPricePerKg
+                          ? `${formatINR(analytics.breakEvenPricePerKg)}/kg`
+                          : "—"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
+                      <p className="text-[10px] font-semibold text-ink/55">Avg Sale Price</p>
+                      <p className="mt-0.5 text-sm font-extrabold text-emerald">
+                        {analytics.avgSalePricePerKg
+                          ? `${formatINR(analytics.avgSalePricePerKg)}/kg`
+                          : "—"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
+                      <p className="text-[10px] font-semibold text-ink/55">Harvested Weight</p>
+                      <p className="mt-0.5 text-sm font-extrabold text-ink">
+                        {analytics.totalHarvestedKg.toFixed(0)} kg
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-ink/8 bg-cream/60 p-3">
+                      <p className="text-[10px] font-semibold text-ink/55">Water App Spend</p>
+                      <p className="mt-0.5 text-sm font-extrabold text-ink">
+                        {formatINR(analytics.waterAppTotalCost)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs lg:col-span-7">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+                      <Activity className="size-4 text-emerald" aria-hidden="true" />
+                      Real Season Analysis &amp; Insights
+                    </h2>
+                    <span className="rounded-full bg-sage px-2.5 py-0.5 text-[10px] font-bold text-emerald">
+                      Live Auto-Check
+                    </span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {analytics.insights.map((ins, i) => {
+                      const st = INSIGHT_STYLES[ins.level] || INSIGHT_STYLES.info;
+                      const InsIcon = st.icon;
+                      return (
+                        <div
+                          key={i}
+                          className={`flex items-start gap-2.5 rounded-2xl border p-3.5 ${st.wrap}`}
+                        >
+                          <InsIcon
+                            className={`mt-0.5 size-4 shrink-0 ${st.iconColor}`}
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-ink">{ins.title}</p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65">
+                              {ins.body}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Financial Charts */}
+              <div className="grid gap-5 lg:grid-cols-2">
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-ink">Monthly Inputs vs Sales</h2>
+                    {seasons.length > 1 && (
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setFarmMonthlyScope("season")}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            farmMonthlyScope === "season"
+                              ? "bg-ink text-mint"
+                              : "border border-ink/12 bg-cream text-ink/70"
+                          }`}
+                        >
+                          Active Pond
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFarmMonthlyScope("farm")}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            farmMonthlyScope === "farm"
+                              ? "bg-ink text-mint"
+                              : "border border-ink/12 bg-cream text-ink/70"
+                          }`}
+                        >
+                          All Farm
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <DualBarChart
+                    data={
+                      farmMonthlyScope === "farm" && seasons.length > 1
+                        ? farmAnalytics.farmMonthlySeries
+                        : analytics.monthlyFinanceSeries
+                    }
+                  />
+                </div>
+
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <h2 className="text-base font-bold text-ink">
+                    Cumulative Inputs vs Sales &amp; Net P/L
+                  </h2>
+                  <LineAreaChart
+                    data={analytics.cashflowSeries}
+                    yFormatter={(v) => formatCompactINR(v)}
+                    series={[
+                      { key: "investment", label: "Inputs", color: "#dc2626" },
+                      { key: "revenue", label: "Sales", color: "#0b7a53" },
+                      { key: "net", label: "Net P/L", color: "#0284c7", noArea: true },
+                    ]}
+                    emptyText="Add Inputs and Sales entries in Financial Account to plot cashflow."
+                  />
+                </div>
+              </div>
+
+              {/* Donut + Growth Curve */}
+              <div className="grid gap-5 lg:grid-cols-2">
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <h2 className="text-base font-bold text-ink">Inputs Breakdown by Category</h2>
+                  <DonutBreakdownChart
+                    items={analytics.expenseByCategory}
+                    total={analytics.totalInvestment}
+                  />
+                </div>
+
+                <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                  <h2 className="text-base font-bold text-ink">Sampling — ABW (gm) Growth Curve</h2>
+                  <LineAreaChart
+                    data={analytics.samplingSeries}
+                    yFormatter={(v) => `${Math.round(v)}g`}
+                    series={[{ key: "avgWeightG", label: "ABW (gm)", color: "#0b7a53" }]}
+                    emptyText="Add sampling records to plot the ABW (gm) growth curve."
+                  />
+                </div>
+              </div>
+
+              {/* Water Parameter Trend Graph */}
+              <div className="space-y-3 rounded-[26px] border border-ink/10 bg-paper p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-ink">Water Parameter Trend Plot</h2>
+                  <div className="flex flex-wrap gap-1.5">
+                    {["ph", "ammonia", "hardness", "dissolvedOxygen", "tempC"].map((key) => {
+                      const m = WATER_PARAM_META[key];
+                      const active = waterChartMetric === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setWaterChartMetric(key)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                            active
+                              ? "bg-ink text-mint"
+                              : "border border-ink/12 bg-cream text-ink/70 hover:border-emerald"
+                          }`}
+                        >
+                          {m.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <LineAreaChart
+                  data={waterChartData}
+                  yFormatter={(v) =>
+                    `${Number(v).toFixed(
+                      waterMetricMeta.key === "ammonia"
+                        ? 2
+                        : waterMetricMeta.key === "hardness"
+                          ? 0
+                          : 1,
+                    )}${waterMetricMeta.unit ? ` ${waterMetricMeta.unit}` : ""}`
+                  }
+                  targetBand={{
+                    min: waterMetricMeta.optMin,
+                    max: waterMetricMeta.optMax,
+                    label: `Ideal ${waterMetricMeta.optMin}–${waterMetricMeta.optMax}${waterMetricMeta.unit ? ` ${waterMetricMeta.unit}` : ""}`,
+                  }}
+                  series={[
+                    {
+                      key: "val",
+                      label: waterMetricMeta.label,
+                      color: waterMetricMeta.color,
+                    },
+                  ]}
+                  emptyText="Add pH, Ammonia & Hardness readings to see the trend plot."
+                />
+              </div>
+            </div>
+          )}
+
+          {/* ══════════════════ TAB 7: FINANCIAL ACCOUNT (INPUTS VS SALES) ══════════════════ */}
           {activeTab === "accounts" && (
             <div className="space-y-5">
               <div className="grid gap-5 lg:grid-cols-12">

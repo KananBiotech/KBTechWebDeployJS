@@ -1,6 +1,6 @@
 export const SEASON_ROLES = ["Farmer", "Doctor", "User"];
 export const SEASON_STATUSES = ["Active", "Harvested", "Planning"];
-export const AREA_UNITS = ["Decimal", "Acre", "Bigha", "Hectare"];
+export const AREA_UNITS = ["Acre"];
 
 export const LIMING_SUBTYPES = [
   { id: "CaO", label: "CaO (Quick Lime)" },
@@ -16,6 +16,37 @@ export const WATER_APP_TYPES = [
   "Sanitizer",
   "Zeolite + Gas",
   "Fertilization",
+];
+
+export const FEED_TYPES = [
+  "Farm made feed",
+  "Sinking Feed",
+  "Floating Feed",
+  "Supplement Feed",
+];
+
+export const FEED_SUBTYPES = {
+  "Farm made feed": ["DORB", "Ground Nut Oil Cake", "Mustard Oil Cake", "Others"],
+  "Floating Feed": ["1mm", "2mm", "3mm", "4mm"],
+  "Supplement Feed": [
+    "Minerals",
+    "Gut Probiotic",
+    "Salt",
+    "Turmeric",
+    "Growth Promoter",
+    "Liver Tonic",
+    "Antibiotic",
+    "Calcium",
+    "Vitamin C",
+    "Others",
+  ],
+};
+
+export const FEED_SLOTS = [
+  "Morning (6-8 AM)",
+  "Noon (12-1 PM)",
+  "Afternoon (3-4 PM)",
+  "Evening (5-7 PM)",
 ];
 
 export const WATER_TIME_SLOTS = ["Morning (5-8 AM)", "Noon (12-2 PM)", "Evening (5-7 PM)"];
@@ -174,13 +205,17 @@ export function storageKeyForSeasons(userId) {
   return `kbtech-farm-seasons-${userId || "guest"}`;
 }
 
+function isSampleSeason(season) {
+  return Boolean(season?.isSample || String(season?.id || "").startsWith("s-demo-"));
+}
+
 export function readFarmSeasons(userId) {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(storageKeyForSeasons(userId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter((s) => !isSampleSeason(s)) : [];
   } catch {
     return [];
   }
@@ -189,7 +224,10 @@ export function readFarmSeasons(userId) {
 export function saveFarmSeasons(userId, seasons) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(storageKeyForSeasons(userId), JSON.stringify(seasons));
+    const realSeasons = Array.isArray(seasons)
+      ? seasons.filter((s) => !isSampleSeason(s))
+      : [];
+    window.localStorage.setItem(storageKeyForSeasons(userId), JSON.stringify(realSeasons));
   } catch {
     // ignore storage errors
   }
@@ -257,6 +295,9 @@ function daysBetween(a, b) {
 export function computeSeasonAnalytics(season) {
   if (!season) return null;
 
+  const feedApps = [...(season.feedApplications || [])].sort((a, b) =>
+    (a.date || "").localeCompare(b.date || ""),
+  );
   const waterApps = [...(season.waterApplications || [])].sort((a, b) =>
     (a.date || "").localeCompare(b.date || ""),
   );
@@ -363,6 +404,37 @@ export function computeSeasonAnalytics(season) {
         net: m.income - m.expense,
       };
     });
+
+  // ── Feed Applications (by type & timeline) ──
+  const feedAppTotalKg = feedApps.reduce((s, a) => s + (Number(a.quantityKg) || 0), 0);
+  const feedAppTotalCost = feedApps.reduce((s, a) => s + (Number(a.cost) || 0), 0);
+  const feedAppAvgCostPerKg = feedAppTotalKg > 0 ? feedAppTotalCost / feedAppTotalKg : 0;
+  const feedAppCountMap = new Map();
+  const feedAppKgMap = new Map();
+  const feedAppCostMap = new Map();
+  for (const t of FEED_TYPES) {
+    feedAppCountMap.set(t, 0);
+    feedAppKgMap.set(t, 0);
+    feedAppCostMap.set(t, 0);
+  }
+  for (const a of feedApps) {
+    const key = a.feedType || FEED_TYPES[0];
+    feedAppCountMap.set(key, (feedAppCountMap.get(key) || 0) + 1);
+    feedAppKgMap.set(key, (feedAppKgMap.get(key) || 0) + (Number(a.quantityKg) || 0));
+    feedAppCostMap.set(key, (feedAppCostMap.get(key) || 0) + (Number(a.cost) || 0));
+  }
+  const feedAppByType = [...feedAppCountMap.entries()].map(([type, count]) => ({
+    type,
+    count,
+    kg: feedAppKgMap.get(type) || 0,
+    cost: feedAppCostMap.get(type) || 0,
+  }));
+  const feedAppSeries = feedApps.map((a) => ({
+    date: a.date,
+    label: formatShortDate(a.date),
+    kg: Number(a.quantityKg) || 0,
+    cost: Number(a.cost) || 0,
+  }));
 
   // ── Water Applications (by all 7 exact types) ──
   const waterAppTotalCost = waterApps.reduce((s, a) => s + (Number(a.cost) || 0), 0);
@@ -646,6 +718,12 @@ export function computeSeasonAnalytics(season) {
   }
 
   return {
+    feedApps,
+    feedAppTotalKg,
+    feedAppTotalCost,
+    feedAppAvgCostPerKg,
+    feedAppByType,
+    feedAppSeries,
     waterApps,
     waterParams,
     samplings,
@@ -693,10 +771,109 @@ export function computeSeasonAnalytics(season) {
   };
 }
 
+export function computeFarmAnalytics(seasons = []) {
+  const seasonSummaries = seasons.map((season) => ({
+    season,
+    analytics: computeSeasonAnalytics(season),
+  }));
+
+  let totalInvestment = 0;
+  let totalRevenue = 0;
+  let totalHarvestedKg = 0;
+  let totalBiomassKg = 0;
+  let totalStockedCount = 0;
+  let totalFeedKg = 0;
+  let totalFeedCost = 0;
+  let totalWaterAppCost = 0;
+  let totalFeedLogs = 0;
+  let totalWaterLogs = 0;
+  let totalParamLogs = 0;
+  let totalSamplingLogs = 0;
+  let activeSeasons = 0;
+  let harvestedSeasons = 0;
+  let planningSeasons = 0;
+
+  const waterScores = [];
+  const fcrs = [];
+  const monthMap = new Map();
+
+  for (const { season, analytics } of seasonSummaries) {
+    if (!analytics) continue;
+    totalInvestment += analytics.totalInvestment;
+    totalRevenue += analytics.totalRevenue;
+    totalHarvestedKg += analytics.totalHarvestedKg;
+    totalBiomassKg += analytics.estCurrentBiomassKg;
+    totalStockedCount += analytics.stockedCount;
+    totalFeedKg += analytics.feedAppTotalKg > 0 ? analytics.feedAppTotalKg : analytics.cumulativeFeedKg;
+    totalFeedCost += analytics.feedAppTotalCost;
+    totalWaterAppCost += analytics.waterAppTotalCost;
+    totalFeedLogs += analytics.feedApps.length;
+    totalWaterLogs += analytics.waterApps.length;
+    totalParamLogs += analytics.waterParams.length;
+    totalSamplingLogs += analytics.samplings.length;
+
+    if (season.status === "Active") activeSeasons += 1;
+    else if (season.status === "Harvested") harvestedSeasons += 1;
+    else planningSeasons += 1;
+
+    if (analytics.waterHealthScore != null) waterScores.push(analytics.waterHealthScore);
+    if (analytics.fcr != null && analytics.fcr > 0) fcrs.push(analytics.fcr);
+
+    for (const m of analytics.monthlyFinanceSeries) {
+      if (!monthMap.has(m.monthKey)) {
+        monthMap.set(m.monthKey, { monthKey: m.monthKey, label: m.label, expense: 0, income: 0 });
+      }
+      const entry = monthMap.get(m.monthKey);
+      entry.expense += m.expense;
+      entry.income += m.income;
+    }
+  }
+
+  const netProfitLoss = totalRevenue - totalInvestment;
+  const roiPct = totalInvestment > 0 ? (netProfitLoss / totalInvestment) * 100 : 0;
+  const avgWaterScore = waterScores.length
+    ? Math.round(waterScores.reduce((s, v) => s + v, 0) / waterScores.length)
+    : null;
+  const avgFcr = fcrs.length ? fcrs.reduce((s, v) => s + v, 0) / fcrs.length : null;
+  const farmMonthlySeries = [...monthMap.values()]
+    .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+    .map((m) => ({
+      ...m,
+      net: m.income - m.expense,
+    }));
+
+  return {
+    seasonSummaries,
+    totalSeasons: seasons.length,
+    activeSeasons,
+    harvestedSeasons,
+    planningSeasons,
+    totalInvestment,
+    totalRevenue,
+    netProfitLoss,
+    isProfit: netProfitLoss >= 0,
+    roiPct,
+    totalHarvestedKg,
+    totalBiomassKg,
+    totalStockedCount,
+    totalFeedKg,
+    totalFeedCost,
+    totalWaterAppCost,
+    totalFeedLogs,
+    totalWaterLogs,
+    totalParamLogs,
+    totalSamplingLogs,
+    avgWaterScore,
+    avgFcr,
+    farmMonthlySeries,
+  };
+}
+
 export function createDemoSeason() {
   const id = `s-demo-${Date.now()}`;
   return {
     id,
+    isSample: true,
     name: "Rohu & Catla Monsoon Season 2026",
     pondName: "Pond A (Main Grow-out)",
     species: "Rohu, Catla & Mrigal",
@@ -708,7 +885,72 @@ export function createDemoSeason() {
     startDate: "2026-06-05",
     targetHarvestDate: "2026-12-20",
     status: "Harvested",
-    notes: "Sample season with Liming, Salt + KMnO₄, Probiotic, Minerals, Sanitizer, Zeolite + Gas & Fertilization.",
+    notes: "Sample season with Feed, Liming, Salt + KMnO₄, Probiotic, Minerals, Sanitizer, Zeolite + Gas & Fertilization.",
+    feedApplications: [
+      {
+        id: "fa-1",
+        date: "2026-06-25",
+        time: "Morning (6-8 AM)",
+        feedType: "Floating Feed",
+        subType: "1mm",
+        brandName: "AgroFeed Starter 1mm",
+        quantityKg: 600,
+        bags: 20,
+        proteinPct: 28,
+        cost: 34000,
+        appliedBy: "Farmer",
+        purpose: "Early fingerling growth & uniform sizing",
+        notes: "Split across morning & evening trays.",
+        linkedAccountId: "ac-3",
+      },
+      {
+        id: "fa-2",
+        date: "2026-07-30",
+        time: "Morning (6-8 AM)",
+        feedType: "Sinking Feed",
+        brandName: "AgroFeed Sinking 2mm",
+        quantityKg: 1200,
+        bags: 40,
+        proteinPct: 26,
+        cost: 64000,
+        appliedBy: "Farmer",
+        purpose: "Mid-stage biomass build-up",
+        notes: "Strong feeding response within 15 minutes.",
+        linkedAccountId: "ac-4",
+      },
+      {
+        id: "fa-3",
+        date: "2026-09-15",
+        time: "Afternoon (3-4 PM)",
+        feedType: "Farm made feed",
+        subType: "DORB",
+        brandName: "Farm-Mixed Grower Mash",
+        quantityKg: 1500,
+        bags: 50,
+        proteinPct: 24,
+        cost: 78000,
+        appliedBy: "Farmer",
+        purpose: "Rapid muscle gain post monsoon",
+        notes: "Reduced ration slightly during ammonia check.",
+        linkedAccountId: "ac-7",
+      },
+      {
+        id: "fa-4",
+        date: "2026-11-05",
+        time: "Evening (5-7 PM)",
+        feedType: "Supplement Feed",
+        subType: "Minerals",
+        brandName: "AgroFeed Finisher + Supplement",
+        quantityKg: 1100,
+        bags: 35,
+        proteinPct: 22,
+        cost: 52500,
+        appliedBy: "Farmer",
+        purpose: "Pre-harvest weight finishing",
+        notes: "Maintained low FCR heading into harvest.",
+        linkedAccountId: "ac-9",
+      },
+    ],
     waterApplications: [
       {
         id: "wa-1",
@@ -1022,6 +1264,12 @@ export function exportSeasonCsv(season, analytics) {
   rows.push(["Est. Current Biomass (kg)", analytics.estCurrentBiomassKg.toFixed(1)]);
   rows.push(["FCR", analytics.fcr ? analytics.fcr.toFixed(2) : "—"]);
   rows.push(["Water Health Score", analytics.waterHealthScore ?? "—"]);
+  rows.push([]);
+  rows.push(["FEED APPLICATIONS"]);
+  rows.push(["Date", "Time", "Feed Type", "Sub-type", "Brand / Item", "Quantity (kg)", "Bags", "Protein (%)", "Cost (INR)", "Applied By", "Purpose", "Notes"]);
+  for (const f of analytics.feedApps) {
+    rows.push([f.date, f.time, f.feedType, f.subType || "", f.brandName, f.quantityKg, f.bags || "", f.proteinPct || "", f.cost, f.appliedBy, f.purpose, f.notes]);
+  }
   rows.push([]);
   rows.push(["WATER APPLICATIONS"]);
   rows.push(["Date", "Type", "Sub-type (Liming)", "Item", "Quantity", "Unit", "Cost (INR)", "Applied By", "Purpose", "Notes"]);

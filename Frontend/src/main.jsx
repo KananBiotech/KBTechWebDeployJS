@@ -6,7 +6,6 @@ import "./App.css";
 import App from "./App.jsx";
 import Layout from "./components/Layout.jsx";
 import About from "./pages/About.jsx";
-import Community from "./pages/Community.jsx";
 import Contact from "./pages/Contact.jsx";
 import DownloadApp from "./pages/DownloadApp.jsx";
 import FAQs from "./pages/FAQs.jsx";
@@ -108,7 +107,7 @@ createRoot(document.getElementById("root")).render(
             <Route element={<Layout />}>
               <Route index element={<App />} />
               <Route path="about" element={<About />} />
-              <Route path="community" element={<Community />} />
+              <Route path="community" element={<ShopApp mode="community" />} />
               <Route path="app" element={<ShopApp />} />
               <Route path="download" element={<DownloadApp />} />
               <Route path="contact" element={<Contact />} />
